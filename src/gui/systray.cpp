@@ -20,6 +20,9 @@
 #include "tray/svgimageprovider.h"
 #include "tray/trayimageprovider.h"
 #include "tray/usermodel.h"
+#ifdef NC_MODERN_UI
+#include "modern/tray/traypopupcontroller.h"
+#endif
 
 #ifdef Q_OS_MACOS
 #include "foregroundbackground_interface.h"
@@ -208,6 +211,11 @@ void Systray::showTrayPopup(WindowPosition position)
         setIsOpen(true);
         UserModel::instance()->fetchCurrentActivityModel();
     }
+#elif defined(NC_MODERN_UI)
+    Q_UNUSED(position)
+    if (Modern::TrayPopupController::instance()->show(geometry())) {
+        setIsOpen(true);
+    }
 #else
     if (showQtTrayPopup(this, geometry(), position)) {
         setIsOpen(true);
@@ -225,6 +233,8 @@ void Systray::hideWindow()
 
 #ifdef Q_OS_MACOS
     hideMacOSTrayPopup();
+#elif defined(NC_MODERN_UI)
+    Modern::TrayPopupController::instance()->hide();
 #else
     hideQtTrayPopup();
 #endif

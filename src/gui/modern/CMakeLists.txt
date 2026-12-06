@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Included from src/gui/CMakeLists.txt. Appends the modern UI sources to client_SRCS.
+# Included from src/gui/CMakeLists.txt. Appends the modern UI sources to client_SRCS
+# and its QML resources to client_UI_SRCS.
 
 option(NC_MODERN_UI "Build the Nextcloud Modern tray UI and diagnostics" ON)
 
@@ -16,6 +17,10 @@ if(NC_MODERN_UI)
         ${modern_SOURCE_DIR}/diagnostics/crashhandler.h
         ${modern_SOURCE_DIR}/diagnostics/crashreport.h
         ${modern_SOURCE_DIR}/diagnostics/crashreport.cpp
+        ${modern_SOURCE_DIR}/tray/traypopupcontroller.h
+        ${modern_SOURCE_DIR}/tray/traypopupcontroller.cpp
+        ${modern_SOURCE_DIR}/tray/traypopupgeometry.h
+        ${modern_SOURCE_DIR}/tray/traypopupgeometry.cpp
     )
 
     if(WIN32)
@@ -27,5 +32,6 @@ if(NC_MODERN_UI)
     endif()
 
     list(APPEND client_SRCS ${modern_SRCS})
+    qt_add_resources(client_UI_SRCS ${modern_SOURCE_DIR}/modern.qrc)
     add_compile_definitions(NC_MODERN_UI)
 endif()

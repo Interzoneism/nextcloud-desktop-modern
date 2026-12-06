@@ -15,6 +15,20 @@ contains an NSIS installer that installs to `C:\Program Files\Nextcloud Modern\`
 and uninstall entry, next to (not over) the official client. The program itself is `bin\nextcloud.exe` in that
 folder. Both clients share the same account settings, so quit the official client before starting this one.
 
+## Tray popup (`tray/`, `qml/`)
+
+A left click on the tray icon opens a frameless popup next to the icon instead of the upstream menu
+(Windows and Linux; macOS keeps its native popup). It shows:
+
+- the current account with buttons to open the local folder and the web interface,
+- the overall sync state with progress and pause or resume,
+- a banner when the account needs attention (sync errors, conflicts, terms of service),
+- a **Recent** tab with the latest file changes and a **Notifications** tab with server notifications,
+- a cog menu with Settings, all activity, the log folder, Help and Quit.
+
+`TrayPopupController` owns the window and its actions; `TrayPopupGeometry` places it on the taskbar side
+of the icon. The popup closes when it loses focus or on Escape.
+
 ## Diagnostics (`diagnostics/`)
 
 All diagnostics are written below `%LOCALAPPDATA%\Nextcloud\diagnostics\` on Windows

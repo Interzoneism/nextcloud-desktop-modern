@@ -3,3 +3,5 @@
 
 nextcloud_add_test(ModernStructuredLogSink)
 nextcloud_add_test(ModernCrashReport)
+nextcloud_add_test(ModernTrayPopupGeometry)
+nextcloud_add_test(ModernTrayPopup)

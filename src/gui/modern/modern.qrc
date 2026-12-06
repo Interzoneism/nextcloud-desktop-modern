@@ -1,0 +1,18 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: GPL-2.0-or-later
+-->
+<RCC>
+    <qresource prefix="/qml">
+        <file alias="src/gui/modern/qml/qmldir">qml/qmldir</file>
+        <file alias="src/gui/modern/qml/ModernStyle.qml">qml/ModernStyle.qml</file>
+        <file alias="src/gui/modern/qml/TrayPopup.qml">qml/TrayPopup.qml</file>
+        <file alias="src/gui/modern/qml/PopupHeader.qml">qml/PopupHeader.qml</file>
+        <file alias="src/gui/modern/qml/PopupIconButton.qml">qml/PopupIconButton.qml</file>
+        <file alias="src/gui/modern/qml/PopupTabButton.qml">qml/PopupTabButton.qml</file>
+        <file alias="src/gui/modern/qml/SyncStatusBar.qml">qml/SyncStatusBar.qml</file>
+        <file alias="src/gui/modern/qml/AccountAlertBanner.qml">qml/AccountAlertBanner.qml</file>
+        <file alias="src/gui/modern/qml/ActivityPreviewList.qml">qml/ActivityPreviewList.qml</file>
+        <file alias="src/gui/modern/qml/ActivityPreviewDelegate.qml">qml/ActivityPreviewDelegate.qml</file>
+    </qresource>
+</RCC>

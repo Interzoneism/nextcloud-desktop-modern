@@ -12,6 +12,7 @@ Each hook is guarded by `NC_MODERN_UI` where it is C++ code.
 |------|--------|-----|
 | `src/gui/CMakeLists.txt` | `include(modern/CMakeLists.txt)` after the assistant include | Builds the module into `nextcloudCore` |
 | `src/gui/main.cpp` | Calls `Modern::Diagnostics::installEarly()` at the start of `runApplication()` and `Modern::Diagnostics::onApplicationStarted()` before `app.exec()` | Installs the structured log and crash handler as early as possible; reports a previous crash |
+| `src/gui/systray.cpp` | Includes `modern/tray/traypopupcontroller.h`; `showTrayPopup()` and `hideWindow()` use `Modern::TrayPopupController` instead of `showQtTrayPopup()`/`hideQtTrayPopup()` on Windows and Linux | Opens the modern tray popup on a tray icon click; macOS keeps its native popup |
 | `test/CMakeLists.txt` | `add_subdirectory(modern)` when `NC_MODERN_UI` is on | Builds the module's tests |
 
 Workflows added by the fork: `.github/workflows/modern-windows-build.yml`.

@@ -1,0 +1,176 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "foldermantestutils.h"
+#include "modern/tray/traypopupcontroller.h"
+#include "systray.h"
+#include "theme.h"
+#include "tray/usermodel.h"
+
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using OCC::Modern::TrayPopupController;
+
+class TestModernTrayPopup : public QObject
+{
+    Q_OBJECT
+
+    std::unique_ptr<FolderManTestHelper> _folderManHelper;
+
+    static QQuickWindow *popupWindow()
+    {
+        const auto windows = QGuiApplication::topLevelWindows();
+        for (const auto window : windows) {
+            if (window->objectName() == "modernTrayPopup"_L1) {
+                return qobject_cast<QQuickWindow *>(window);
+            }
+        }
+        return nullptr;
+    }
+
+    static QVariantMap previewItem(const QString &title, const QString &subtitle, const int activityIndex)
+    {
+        return {
+            {u"title"_s, title},
+            {u"subtitle"_s, subtitle},
+            {u"dateTime"_s, u"2 min ago"_s},
+            {u"activityIndex"_s, activityIndex},
+            {u"canDismiss"_s, true},
+            {u"actions"_s, QVariantList{QVariantMap{{u"label"_s, u"Accept"_s}, {u"actionType"_s, u"web"_s}, {u"actionIndex"_s, 0}}}},
+        };
+    }
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+
+        Q_INIT_RESOURCE(resources);
+        Q_INIT_RESOURCE(theme);
+        qmlRegisterSingletonInstance("com.nextcloud.desktopclient", 1, 0, "UserModel", OCC::UserModel::instance());
+        qmlRegisterSingletonInstance("com.nextcloud.desktopclient", 1, 0, "Theme", OCC::Theme::instance());
+
+        _folderManHelper = std::make_unique<FolderManTestHelper>();
+        OCC::Systray::instance()->createTrayEngine();
+    }
+
+    void showsPopupWithoutAccountAndHidesIt()
+    {
+        const auto controller = TrayPopupController::instance();
+        QSignalSpy aboutToShowSpy(controller, &TrayPopupController::aboutToShow);
+
+        QVERIFY(controller->show(QRect()));
+        QCOMPARE(aboutToShowSpy.count(), 1);
+        QVERIFY(controller->isVisible());
+
+        const auto window = popupWindow();
+        QVERIFY(window);
+        QVERIFY(window->flags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(window->flags().testFlag(Qt::Tool));
+
+        const auto tabBar = window->findChild<QQuickItem *>(u"modernPopupTabBar"_s);
+        QVERIFY(tabBar);
+        QCOMPARE(tabBar->property("currentIndex").toInt(), 0);
+        QCOMPARE(tabBar->property("count").toInt(), 2);
+
+        const auto recentList = window->findChild<QQuickItem *>(u"modernPopupRecentList"_s);
+        QVERIFY(recentList);
+        QCOMPARE(recentList->property("count").toInt(), 0);
+
+        const auto viewAll = window->findChild<QQuickItem *>(u"modernPopupViewAllButton"_s);
+        QVERIFY(viewAll);
+        QVERIFY(!viewAll->isEnabled());
+
+        controller->hide();
+        QVERIFY(!controller->isVisible());
+    }
+
+    void reopeningResetsToFirstTab()
+    {
+        const auto controller = TrayPopupController::instance();
+        QVERIFY(controller->show(QRect()));
+        const auto window = popupWindow();
+        QVERIFY(window);
+
+        const auto tabBar = window->findChild<QQuickItem *>(u"modernPopupTabBar"_s);
+        QVERIFY(tabBar);
+        tabBar->setProperty("currentIndex", 1);
+        controller->hide();
+
+        QVERIFY(controller->show(QRect()));
+        QCOMPARE(tabBar->property("currentIndex").toInt(), 0);
+        controller->hide();
+    }
+
+    void syncControlIsUnavailableWithoutFolders()
+    {
+        const auto controller = TrayPopupController::instance();
+        QVERIFY(!controller->canPauseSync());
+        QVERIFY(!controller->canResumeSync());
+    }
+
+    void previewListShowsItemsAndForwardsActions()
+    {
+        QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/ActivityPreviewList.qml"_s));
+        QVERIFY2(!component.isError(), qPrintable(component.errorString()));
+
+        const auto model = QVariantList{previewItem(u"Talk"_s, u"Hello"_s, 4), previewItem(u"Update available"_s, QString(), 7)};
+        const auto list = std::unique_ptr<QObject>(component.createWithInitialProperties({
+            {u"emptyIconName"_s, u"bell.svg"_s},
+            {u"emptyText"_s, u"No notifications"_s},
+            {u"model"_s, model},
+            {u"width"_s, 400},
+            {u"height"_s, 400},
+        }));
+        QVERIFY2(list, qPrintable(component.errorString()));
+        QCOMPARE(list->property("count").toInt(), 2);
+
+        QQuickItem *firstRow = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list.get(), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, firstRow), Q_ARG(int, 0)));
+        QVERIFY(firstRow);
+
+        const auto actionRepeater = firstRow->findChild<QQuickItem *>(u"modernPreviewActionRepeater"_s);
+        QVERIFY(actionRepeater);
+        QCOMPARE(actionRepeater->property("count").toInt(), 1);
+
+        const auto dismissButton = firstRow->findChild<QQuickItem *>(u"modernPreviewDismissButton"_s);
+        QVERIFY(dismissButton);
+        QVERIFY(dismissButton->isVisible());
+
+        QSignalSpy actionSpy(list.get(), SIGNAL(actionTriggered(int, int, QString)));
+        QSignalSpy dismissSpy(list.get(), SIGNAL(dismissRequested(int)));
+
+        QVERIFY(QMetaObject::invokeMethod(firstRow, "actionTriggered", Q_ARG(int, 4), Q_ARG(int, 0), Q_ARG(QString, u"web"_s)));
+        QCOMPARE(actionSpy.count(), 1);
+        QCOMPARE(actionSpy.first().at(0).toInt(), 4);
+        QCOMPARE(actionSpy.first().at(2).toString(), u"web"_s);
+
+        QVERIFY(QMetaObject::invokeMethod(dismissButton, "clicked"));
+        QCOMPARE(dismissSpy.count(), 1);
+        QCOMPARE(dismissSpy.first().at(0).toInt(), 4);
+    }
+
+    void previewListIsEmptyWithoutItems()
+    {
+        QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/ActivityPreviewList.qml"_s));
+        const auto list = std::unique_ptr<QObject>(component.createWithInitialProperties({
+            {u"emptyIconName"_s, u"activity.svg"_s},
+            {u"emptyText"_s, u"No recent file changes"_s},
+            {u"model"_s, QVariantList{}},
+        }));
+        QVERIFY2(list, qPrintable(component.errorString()));
+        QCOMPARE(list->property("count").toInt(), 0);
+    }
+};
+
+QTEST_MAIN(TestModernTrayPopup)
+#include "testmoderntraypopup.moc"
