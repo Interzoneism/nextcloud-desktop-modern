@@ -42,8 +42,6 @@ public:
         QString sessionId;
         /** Messages below this level are not written, except info messages of infoCategories. */
         QtMsgType minimumLevel = QtWarningMsg;
-        /** Category prefixes whose info messages are written, e.g. "nextcloud.gui.application". */
-        QStringList infoCategories;
         qint64 maxFileBytes = 10 * 1024 * 1024;
         /** After this many bytes, a session writes only critical and fatal messages. */
         qint64 maxSessionBytes = 50 * 1024 * 1024;
@@ -55,6 +53,8 @@ public:
         int repeatWindowMs = 60 * 1000;
         /** Number of recent messages kept in memory for crash reports. */
         int recentCapacity = 1000;
+        /** Category prefixes whose info messages are written, e.g. "nextcloud.gui.application". */
+        QStringList infoCategories = {};
     };
 
     struct Record {
