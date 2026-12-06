@@ -336,3 +336,7 @@ if (CMOCKA_FOUND)
     include(AddCMockaTest)
     add_subdirectory(csync)
 endif ()
+
+if(NC_MODERN_UI)
+    add_subdirectory(modern)
+endif()

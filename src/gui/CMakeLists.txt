@@ -297,6 +297,7 @@ add_subdirectory(sharing)
 include(assistant/CMakeLists.txt)
 list(APPEND client_SRCS ${assistant_SRCS})
 qt_add_resources(client_UI_SRCS ${assistant_QRC})
+include(modern/CMakeLists.txt)
 
 IF( APPLE )
     list(APPEND client_SRCS
