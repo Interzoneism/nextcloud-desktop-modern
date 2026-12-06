@@ -213,7 +213,7 @@ QString CrashReport::formatLogLine(const QJsonObject &record)
 
 QString CrashReport::crashTextField(const QString &crashText, const QString &key)
 {
-    const auto prefix = key + u": "_s;
+    const auto prefix = QString(key + u": "_s);
     const auto lines = crashText.split(u'\n');
     for (const auto &line : lines) {
         if (line.startsWith(prefix)) {

@@ -330,8 +330,8 @@ bool StructuredLogSink::isPersisted(const Record &record) const
 
 bool StructuredLogSink::passRepeatLimitNoLock(const Record &record, const qint64 nowMs)
 {
-    const auto key =
-        record.file.isEmpty() ? record.category + u'|' + record.message.left(80) : record.category + u'|' + record.file + u':' + QString::number(record.line);
+    const auto location = record.file.isEmpty() ? record.message.left(80) : QString(record.file + u':' + QString::number(record.line));
+    const auto key = QString(record.category + u'|' + location);
     auto &state = _repeats[key];
     if (nowMs - state.windowStartMs >= _options.repeatWindowMs) {
         if (state.suppressed > 0) {
@@ -441,7 +441,7 @@ bool StructuredLogSink::openNextFileNoLock()
 void StructuredLogSink::removeOldFilesNoLock()
 {
     const auto directory = QDir(_options.directory);
-    const auto pattern = u"structured-*"_s + QString::fromLatin1(fileSuffix);
+    const auto pattern = QString(u"structured-*"_s + QString::fromLatin1(fileSuffix));
     // Newest first. Room is left for the file this session is about to create.
     const auto files = directory.entryInfoList({pattern}, QDir::Files, QDir::Time);
     auto keptBytes = qint64{0};
