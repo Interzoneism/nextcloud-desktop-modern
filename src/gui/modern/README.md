@@ -8,6 +8,13 @@ Everything specific to this fork lives here, so upstream `nextcloud/desktop` can
 The module is built when the CMake option `NC_MODERN_UI` is on (the default). Upstream files are only touched
 through the small hooks listed in [MODERN_PATCHES.md](MODERN_PATCHES.md).
 
+## Test builds
+
+Every pushed branch is built by `.github/workflows/modern-windows-build.yml`. The workflow run's artifact
+contains an NSIS installer that installs to `C:\Program Files\Nextcloud Modern\` with its own Start menu entry
+and uninstall entry, next to (not over) the official client. The program itself is `bin\nextcloud.exe` in that
+folder. Both clients share the same account settings, so quit the official client before starting this one.
+
 ## Diagnostics (`diagnostics/`)
 
 All diagnostics are written below `%LOCALAPPDATA%\Nextcloud\diagnostics\` on Windows

@@ -145,12 +145,20 @@ jobs:
               if($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
           }
 
-          # The pinned nextcloud-client blueprint uses os.path without importing os.
           $blueprint = "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\etc\blueprints\locations\craft-blueprints-nextcloud\nextcloud-client\nextcloud-client.py"
-          if (-not (Select-String -Path $blueprint -Pattern '^import os$' -Quiet)) {
-              $content = Get-Content -Raw -LiteralPath $blueprint
-              Set-Content -LiteralPath $blueprint -Value ("import os`n" + $content) -NoNewline
+          $content = Get-Content -Raw -LiteralPath $blueprint
+          # The pinned blueprint uses os.path without importing os.
+          if ($content -notmatch '(?m)^import os$') {
+              $content = "import os`n" + $content
           }
+          # Install as "Nextcloud Modern" (own folder, shortcut and uninstall entry) so it never mixes with the official client.
+          if ($content -notmatch 'Nextcloud Modern') {
+              $content = $content -replace '(?m)^(\s*)self\.defines\["appname"\] = "nextcloud"\s*$', ('$1self.defines["appname"] = "nextcloud"' + "`n" + '$1self.defines["productname"] = "Nextcloud Modern"')
+          }
+          if ($content -notmatch 'Nextcloud Modern') {
+              throw "Could not set the installer product name in $blueprint"
+          }
+          Set-Content -LiteralPath $blueprint -Value $content -NoNewline
 
           craft --src-dir ${{ github.workspace }} --package nextcloud-client
           Get-ChildItem "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\tmp" -Recurse -File | Select-Object FullName, Length
