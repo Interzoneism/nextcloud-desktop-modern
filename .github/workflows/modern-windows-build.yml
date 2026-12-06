@@ -8,9 +8,10 @@ on:
   push:
   workflow_dispatch:
 
+# A running installer build finishes; only the newest waiting push is built after it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
