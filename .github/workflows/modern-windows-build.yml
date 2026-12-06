@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Nextcloud Modern: builds every pushed branch on Windows, runs the fork's own tests and
-# uploads the NSIS installer as a workflow artifact. Upstream's PR workflow still runs the full suite.
+# Nextcloud Modern: builds every pushed branch on Windows and uploads the NSIS installer as a
+# workflow artifact. Tests run in the Linux workflows and in upstream's Windows PR workflow.
 name: Nextcloud Modern Windows build
 on:
   push:
@@ -101,41 +101,49 @@ jobs:
             ${{ github.workspace }}\${{ env.CRAFT_TARGET }}
           key: ${{ runner.os }}-craft-v1-${{ env.CRAFT_TARGET }}-python-${{ env.PYTHON_VERSION }}-${{ steps.craft-revisions.outputs.key }}
 
-      #- name: Cache Install inkscape
-      #  id: cache-install-inkscape
-      #  uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      #  with:
-      #    path: C:\Program Files\inkscape
-      #    key: ${{ runner.os }}-cache-install-inkscape
-
-      - name: Install inkscape
-      #  if: steps.cache-install-inkscape.outputs.cache-hit != 'true'
+      - name: Install inkscape and sccache
         shell: pwsh
         run: |
-          choco install inkscape
+          choco install inkscape sccache -y --no-progress
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}\sccache
+          key: ${{ runner.os }}-sccache-${{ env.CRAFT_TARGET }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-sccache-${{ env.CRAFT_TARGET }}-
 
       - name: Setup PATH
         shell: pwsh
         run: |
           echo "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-   
+
+      # Upstream's test programs are skipped here (the Linux checks build and run them, including test/modern).
+      # sccache needs debug info embedded in the objects (/Z7) instead of a shared PDB (/Zi) to cache MSVC output.
       - name: Compile
         shell: pwsh
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\sccache
+          SCCACHE_CACHE_SIZE: 3G
         run: |
           function craft() {
               python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
               if($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
           }
-          
-          craft --src-dir ${{ github.workspace }} nextcloud-client
-          
-      - name: Run Nextcloud Modern tests
-        shell: pwsh
-        run: |
-          $buildFolder = "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\build\nextcloud-client\work\build"
-          Set-Location -LiteralPath $buildFolder
-          & ctest --output-on-failure --no-tests=error --timeout 300 -R '^Modern'
-          exit $LASTEXITCODE
+
+          $sccache = (Get-Command sccache).Source -replace '\\', '/'
+          $configureArgs = "-DCMAKE_C_COMPILER_LAUNCHER=$sccache -DCMAKE_CXX_COMPILER_LAUNCHER=$sccache -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded"
+          & sccache --start-server
+          craft --src-dir ${{ github.workspace }} --options nextcloud-client.buildTests=False --options "nextcloud-client.args=$configureArgs" nextcloud-client
+          & sccache --show-stats
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}\sccache
+          key: ${{ runner.os }}-sccache-${{ env.CRAFT_TARGET }}-${{ github.sha }}
 
       - name: Package installer
         shell: pwsh
