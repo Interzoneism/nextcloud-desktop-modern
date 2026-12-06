@@ -43,7 +43,7 @@ void writeFile(const QString &path, const QByteArray &content)
 /** Writes a session log with @p count messages, split over files of at most @p maxFileBytes. */
 void writeSessionLog(const QString &logDirectory, const int count, const qint64 maxFileBytes)
 {
-    StructuredLogSink sink({.directory = logDirectory, .sessionId = sessionId, .maxFileBytes = maxFileBytes});
+    StructuredLogSink sink({.directory = logDirectory, .sessionId = sessionId, .maxFileBytes = maxFileBytes, .maxRepeatsPerWindow = count});
     const auto context = QMessageLogContext("src/gui/folder.cpp", 10, "fn()", "nextcloud.gui.folder");
     for (auto i = 0; i < count; ++i) {
         sink.write(QtWarningMsg, context, u"message %1"_s.arg(i));
@@ -186,6 +186,35 @@ private Q_SLOTS:
         QCOMPARE(existing.readAll(), QByteArray("existing"));
 
         QVERIFY(CrashReport::generatePendingReports(crashRoot, logDirectory).isEmpty());
+    }
+
+    void testGeneratePendingReportsPrefersRecentLog()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto logDirectory = dir.filePath(u"logs"_s);
+        const auto crashRoot = dir.filePath(u"crashes"_s);
+        writeSessionLog(logDirectory, 3, 1024 * 1024);
+
+        const auto crashDir = QDir(crashRoot).filePath(sessionId);
+        QVERIFY(QDir().mkpath(crashDir));
+        writeFile(QDir(crashDir).filePath(QString::fromLatin1(OCC::Modern::CrashHandler::crashTextFileName)), sampleCrashText.toUtf8());
+        writeFile(QDir(crashDir).filePath(QString::fromLatin1(OCC::Modern::CrashHandler::recentLogFileName)),
+                  R"({"ts":"t1","lvl":"info","cat":"nextcloud.sync.discovery","msg":"recent info"})"
+                  "\n"
+                  R"({"ts":"t2","lvl":"warning","cat":"nextcloud.sync.engine","msg":"recent warning"})"
+                  "\n");
+
+        const auto reports = CrashReport::generatePendingReports(crashRoot, logDirectory);
+        QCOMPARE(reports.size(), 1);
+        QFile report(reports.constFirst());
+        QVERIFY(report.open(QIODevice::ReadOnly));
+        const auto content = QString::fromUtf8(report.readAll());
+        QVERIFY(content.contains(u"## Last 2 log lines before the crash"_s));
+        QVERIFY(content.contains(u"t1 [info] nextcloud.sync.discovery: recent info"_s));
+        QVERIFY(!content.contains(u"message 0"_s));
+        QVERIFY(content.contains(u"| Version | "_s));
+        QVERIFY(!content.contains(u"| Version | unknown |"_s));
     }
 };
 

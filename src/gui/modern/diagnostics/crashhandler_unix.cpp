@@ -35,7 +35,7 @@ constexpr std::array fatalSignals{SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
 char s_crashDir[pathCapacity] = {};
 char s_crashTextPath[pathCapacity] = {};
 char s_sessionId[128] = {};
-PreCrashCallback s_preCrashCallback = nullptr;
+CrashCallback s_crashCallback = nullptr;
 volatile sig_atomic_t s_isHandlingCrash = 0;
 
 const char *signalName(const int signalNumber)
@@ -67,10 +67,6 @@ void signalHandler(const int signalNumber)
 {
     if (s_isHandlingCrash == 0) {
         s_isHandlingCrash = 1;
-        if (s_preCrashCallback) {
-            s_preCrashCallback();
-        }
-
         mkdir(s_crashDir, 0700);
         const auto fd = open(s_crashTextPath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (fd >= 0) {
@@ -91,6 +87,9 @@ void signalHandler(const int signalNumber)
 #endif
             close(fd);
         }
+        if (s_crashCallback) {
+            s_crashCallback();
+        }
     }
 
     signal(signalNumber, SIG_DFL);
@@ -99,14 +98,14 @@ void signalHandler(const int signalNumber)
 
 }
 
-void install(const QString &crashRoot, const QString &sessionId, PreCrashCallback preCrashCallback)
+void install(const QString &crashRoot, const QString &sessionId, CrashCallback crashCallback)
 {
     QDir().mkpath(crashRoot);
     const auto crashDir = QDir(crashRoot).filePath(sessionId);
     qstrncpy(s_crashDir, QFile::encodeName(crashDir).constData(), sizeof(s_crashDir));
     qstrncpy(s_crashTextPath, QFile::encodeName(QDir(crashDir).filePath(QString::fromLatin1(crashTextFileName))).constData(), sizeof(s_crashTextPath));
     qstrncpy(s_sessionId, sessionId.toLatin1().constData(), sizeof(s_sessionId));
-    s_preCrashCallback = preCrashCallback;
+    s_crashCallback = crashCallback;
 
 #ifdef NC_HAVE_EXECINFO
     // The first call loads libgcc, which is not async-signal-safe; do it while the process is healthy.

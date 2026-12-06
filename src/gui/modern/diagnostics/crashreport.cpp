@@ -64,6 +64,24 @@ QStringList sessionLogFiles(const QString &logDirectory, const QString &sessionI
     return files;
 }
 
+/** Formats every record of a JSON Lines log file, skipping the session records. */
+QStringList formattedLogLines(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    auto lines = QStringList{};
+    while (!file.atEnd()) {
+        const auto record = parseJsonLine(file.readLine());
+        if (record.isEmpty() || record.contains(u"version"_s)) {
+            continue;
+        }
+        lines.append(CrashReport::formatLogLine(record));
+    }
+    return lines;
+}
+
 QString fieldOr(const QJsonObject &object, const QString &key, const QString &fallback)
 {
     const auto value = object.value(key).toString();
@@ -95,7 +113,12 @@ QStringList CrashReport::generatePendingReports(const QString &crashRoot, const 
             sessionId = folder.fileName();
         }
         auto sessionRecord = QJsonObject{};
-        const auto logLines = readSessionLog(logDirectory, sessionId, maxLogLines, &sessionRecord);
+        auto logLines = readSessionLog(logDirectory, sessionId, maxLogLines, &sessionRecord);
+        // The in-memory log dumped at crash time also holds info messages that were not written to disk.
+        const auto recentLines = formattedLogLines(crashDir.filePath(QString::fromLatin1(CrashHandler::recentLogFileName)));
+        if (!recentLines.isEmpty()) {
+            logLines = recentLines.mid(qMax(0, recentLines.size() - maxLogLines));
+        }
 
         QSaveFile report(reportPath);
         if (!report.open(QIODevice::WriteOnly)) {
@@ -163,18 +186,7 @@ QStringList CrashReport::readSessionLog(const QString &logDirectory, const QStri
     auto lines = QStringList{};
 
     for (auto fileIt = files.crbegin(); fileIt != files.crend() && lines.size() < maxLines; ++fileIt) {
-        QFile file(*fileIt);
-        if (!file.open(QIODevice::ReadOnly)) {
-            continue;
-        }
-        auto fileLines = QStringList{};
-        while (!file.atEnd()) {
-            const auto record = parseJsonLine(file.readLine());
-            if (record.isEmpty() || record.value(u"cat"_s).toString() == "nextcloud.modern.session"_L1) {
-                continue;
-            }
-            fileLines.append(formatLogLine(record));
-        }
+        const auto fileLines = formattedLogLines(*fileIt);
         const auto missing = maxLines - lines.size();
         lines = fileLines.mid(qMax(0, fileLines.size() - missing)) + lines;
     }

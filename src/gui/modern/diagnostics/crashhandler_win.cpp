@@ -36,7 +36,7 @@ wchar_t s_crashDir[pathCapacity] = {};
 wchar_t s_crashTextPath[pathCapacity] = {};
 wchar_t s_dumpPath[pathCapacity] = {};
 char s_sessionId[128] = {};
-PreCrashCallback s_preCrashCallback = nullptr;
+CrashCallback s_crashCallback = nullptr;
 volatile LONG s_isHandlingCrash = 0;
 
 struct CrashJob {
@@ -243,9 +243,17 @@ void writeCrashFiles(const CrashJob &job)
     writeStackTrace(writer, *job.exceptionPointers->ContextRecord, job.crashingThreadId);
 }
 
+void writeCrashFilesAndNotify(const CrashJob &job)
+{
+    writeCrashFiles(job);
+    if (s_crashCallback) {
+        s_crashCallback();
+    }
+}
+
 DWORD WINAPI crashWorker(LPVOID parameter)
 {
-    writeCrashFiles(*static_cast<CrashJob *>(parameter));
+    writeCrashFilesAndNotify(*static_cast<CrashJob *>(parameter));
     return 0;
 }
 
@@ -255,17 +263,13 @@ void handleCrash(EXCEPTION_POINTERS *exceptionPointers, const char *reason)
     if (InterlockedCompareExchange(&s_isHandlingCrash, 1, 0) != 0) {
         return;
     }
-    if (s_preCrashCallback) {
-        s_preCrashCallback();
-    }
-
     auto job = CrashJob{exceptionPointers, reason, GetCurrentThreadId()};
     const auto worker = CreateThread(nullptr, 0, crashWorker, &job, 0, nullptr);
     if (worker) {
         WaitForSingleObject(worker, workerTimeoutMs);
         CloseHandle(worker);
     } else {
-        writeCrashFiles(job);
+        writeCrashFilesAndNotify(job);
     }
 }
 
@@ -296,7 +300,7 @@ void copyPath(wchar_t *target, const QString &path)
 
 }
 
-void install(const QString &crashRoot, const QString &sessionId, PreCrashCallback preCrashCallback)
+void install(const QString &crashRoot, const QString &sessionId, CrashCallback crashCallback)
 {
     QDir().mkpath(crashRoot);
     const auto crashDir = QDir(crashRoot).filePath(sessionId);
@@ -304,7 +308,7 @@ void install(const QString &crashRoot, const QString &sessionId, PreCrashCallbac
     copyPath(s_crashTextPath, QDir(crashDir).filePath(QString::fromLatin1(crashTextFileName)));
     copyPath(s_dumpPath, QDir(crashDir).filePath(QString::fromLatin1(minidumpFileName)));
     strncpy_s(s_sessionId, sizeof(s_sessionId), sessionId.toLatin1().constData(), _TRUNCATE);
-    s_preCrashCallback = preCrashCallback;
+    s_crashCallback = crashCallback;
 
     SetUnhandledExceptionFilter(unhandledExceptionFilter);
     std::set_terminate([] {

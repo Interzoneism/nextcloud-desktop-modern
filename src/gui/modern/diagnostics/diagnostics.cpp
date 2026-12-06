@@ -35,6 +35,21 @@ namespace
 
 constexpr auto crashNoticeDelayMs = 5000;
 
+/** Prepared at install time, because the crash callback must not build paths. */
+QString s_recentLogPath;
+
+QtMsgType structuredLogLevel()
+{
+    const auto level = qEnvironmentVariable("NC_STRUCTURED_LOG_LEVEL").toLower();
+    if (level == "debug"_L1) {
+        return QtDebugMsg;
+    }
+    if (level == "info"_L1) {
+        return QtInfoMsg;
+    }
+    return QtWarningMsg;
+}
+
 }
 
 void Diagnostics::installEarly()
@@ -44,10 +59,18 @@ void Diagnostics::installEarly()
     OCC::Logger::instance();
 
     const auto sessionId = newSessionId();
-    StructuredLogSink::install({.directory = logDirectory(), .sessionId = sessionId});
+    StructuredLogSink::install({
+        .directory = logDirectory(),
+        .sessionId = sessionId,
+        .minimumLevel = structuredLogLevel(),
+        .infoCategories = StructuredLogSink::defaultInfoCategories(),
+    });
+
+    s_recentLogPath = QDir(QDir(crashDirectory()).filePath(sessionId)).filePath(QString::fromLatin1(CrashHandler::recentLogFileName));
     CrashHandler::install(crashDirectory(), sessionId, [] {
         if (const auto sink = StructuredLogSink::instance()) {
             sink->tryFlush();
+            sink->tryWriteRecentRecords(s_recentLogPath);
         }
     });
     qCInfo(lcDiagnostics) << "Diagnostics folder:" << rootDirectory() << "session:" << sessionId;
