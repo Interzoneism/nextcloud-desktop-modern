@@ -142,11 +142,9 @@ bool TrayPopupController::ensureWindow()
         return true;
     }
 
-    const auto systray = Systray::instance();
-    systray->createTrayEngine();
-    const auto engine = systray->trayEngine();
+    const auto engine = Systray::instance()->trayEngine();
     if (!engine) {
-        qCWarning(lcModernTrayPopup) << "No QML engine for the tray popup.";
+        qCDebug(lcModernTrayPopup) << "Tray QML engine is not ready yet; skipping tray popup.";
         return false;
     }
 

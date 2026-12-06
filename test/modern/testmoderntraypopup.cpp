@@ -49,6 +49,16 @@ class TestModernTrayPopup : public QObject
         };
     }
 
+    static void ensureTrayEngineReady()
+    {
+        if (OCC::Systray::instance()->trayEngine()) {
+            return;
+        }
+        qmlRegisterSingletonInstance("com.nextcloud.desktopclient", 1, 0, "UserModel", OCC::UserModel::instance());
+        qmlRegisterSingletonInstance("com.nextcloud.desktopclient", 1, 0, "Theme", OCC::Theme::instance());
+        OCC::Systray::instance()->createTrayEngine();
+    }
+
 private Q_SLOTS:
     void initTestCase()
     {
@@ -56,15 +66,29 @@ private Q_SLOTS:
 
         Q_INIT_RESOURCE(resources);
         Q_INIT_RESOURCE(theme);
-        qmlRegisterSingletonInstance("com.nextcloud.desktopclient", 1, 0, "UserModel", OCC::UserModel::instance());
-        qmlRegisterSingletonInstance("com.nextcloud.desktopclient", 1, 0, "Theme", OCC::Theme::instance());
 
         _folderManHelper = std::make_unique<FolderManTestHelper>();
-        OCC::Systray::instance()->createTrayEngine();
+    }
+
+    void skipsShowBeforeTrayEngineIsReady()
+    {
+        const auto controller = TrayPopupController::instance();
+        QCOMPARE(OCC::Systray::instance()->trayEngine(), nullptr);
+
+        QVERIFY(!controller->show(QRect()));
+        QVERIFY(!controller->isVisible());
+        QCOMPARE(OCC::Systray::instance()->trayEngine(), nullptr);
+
+        ensureTrayEngineReady();
+        QVERIFY(controller->show(QRect()));
+        QVERIFY(controller->isVisible());
+        controller->hide();
+        QVERIFY(!controller->isVisible());
     }
 
     void showsPopupWithoutAccountAndHidesIt()
     {
+        ensureTrayEngineReady();
         const auto controller = TrayPopupController::instance();
         QSignalSpy aboutToShowSpy(controller, &TrayPopupController::aboutToShow);
 
@@ -96,6 +120,7 @@ private Q_SLOTS:
 
     void reopeningResetsToFirstTab()
     {
+        ensureTrayEngineReady();
         const auto controller = TrayPopupController::instance();
         QVERIFY(controller->show(QRect()));
         const auto window = popupWindow();
@@ -113,6 +138,7 @@ private Q_SLOTS:
 
     void syncControlIsUnavailableWithoutFolders()
     {
+        ensureTrayEngineReady();
         const auto controller = TrayPopupController::instance();
         QVERIFY(!controller->canPauseSync());
         QVERIFY(!controller->canResumeSync());
@@ -120,6 +146,7 @@ private Q_SLOTS:
 
     void previewListShowsItemsAndForwardsActions()
     {
+        ensureTrayEngineReady();
         QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/ActivityPreviewList.qml"_s));
         QVERIFY2(!component.isError(), qPrintable(component.errorString()));
 
@@ -161,6 +188,7 @@ private Q_SLOTS:
 
     void previewListIsEmptyWithoutItems()
     {
+        ensureTrayEngineReady();
         QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/ActivityPreviewList.qml"_s));
         const auto list = std::unique_ptr<QObject>(component.createWithInitialProperties({
             {u"emptyIconName"_s, u"activity.svg"_s},
