@@ -152,7 +152,7 @@ private Q_SLOTS:
 
         const auto model = QVariantList{previewItem(u"Talk"_s, u"Hello"_s, 4), previewItem(u"Update available"_s, QString(), 7)};
         const auto list = std::unique_ptr<QObject>(component.createWithInitialProperties({
-            {u"emptyIconName"_s, u"bell.svg"_s},
+            {u"emptyIconName"_s, u"alert"_s},
             {u"emptyText"_s, u"No notifications"_s},
             {u"model"_s, model},
             {u"width"_s, 400},
@@ -191,12 +191,76 @@ private Q_SLOTS:
         ensureTrayEngineReady();
         QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/ActivityPreviewList.qml"_s));
         const auto list = std::unique_ptr<QObject>(component.createWithInitialProperties({
-            {u"emptyIconName"_s, u"activity.svg"_s},
+            {u"emptyIconName"_s, u"history"_s},
             {u"emptyText"_s, u"No recent file changes"_s},
             {u"model"_s, QVariantList{}},
         }));
         QVERIFY2(list, qPrintable(component.errorString()));
         QCOMPARE(list->property("count").toInt(), 0);
+    }
+    void syncStateFollowsTheSyncIcon_data()
+    {
+        QTest::addColumn<QUrl>("icon");
+        QTest::addColumn<bool>("syncing");
+        QTest::addColumn<QString>("expected");
+
+        const auto theme = OCC::Theme::instance();
+        QTest::newRow("ok") << theme->ok() << false << u"ok"_s;
+        QTest::newRow("status ok") << theme->syncStatusOk() << false << u"ok"_s;
+        QTest::newRow("sync icon") << theme->sync() << false << u"syncing"_s;
+        QTest::newRow("syncing wins over icon") << theme->ok() << true << u"syncing"_s;
+        QTest::newRow("paused") << theme->pause() << false << u"paused"_s;
+        QTest::newRow("warning") << theme->warning() << false << u"warning"_s;
+        QTest::newRow("error") << theme->error() << false << u"error"_s;
+        QTest::newRow("offline") << theme->offline() << false << u"offline"_s;
+        QTest::newRow("folder offline") << theme->folderOffline() << false << u"offline"_s;
+        QTest::newRow("unknown icon") << QUrl(u"qrc:/unknown.svg"_s) << false << u"ok"_s;
+    }
+
+    void syncStateFollowsTheSyncIcon()
+    {
+        QFETCH(QUrl, icon);
+        QFETCH(bool, syncing);
+        QFETCH(QString, expected);
+        QCOMPARE(TrayPopupController::syncStateForIcon(icon, syncing), expected);
+    }
+
+    void fileTilePicksKindAndBadge_data()
+    {
+        QTest::addColumn<QString>("fileName");
+        QTest::addColumn<QString>("systemIconName");
+        QTest::addColumn<QString>("expectedIcon");
+        QTest::addColumn<bool>("hasBadge");
+
+        QTest::newRow("video") << u"Sofia full pre.mov"_s << u"doc"_s << u"file-video"_s << false;
+        QTest::newRow("deleted archive") << u"hero_lines.zip"_s << u"trash"_s << u"file-archive"_s << true;
+        QTest::newRow("upper case extension") << u"IMG_4821.HEIC"_s << u"doc"_s << u"file-image"_s << false;
+        QTest::newRow("renamed folder") << u"Holiday photos"_s << u"pencil"_s << u"file-folder"_s << true;
+        QTest::newRow("unknown extension") << u"notes.xyz"_s << u"doc"_s << u"file-document"_s << false;
+        QTest::newRow("sync problem") << u"report.docx"_s << u"exclamationmark.triangle"_s << u"file-text"_s << true;
+        QTest::newRow("chat") << u"Erik"_s << u"message"_s << u"chat"_s << false;
+        QTest::newRow("empty") << QString() << QString() << u"file-document"_s << false;
+    }
+
+    void fileTilePicksKindAndBadge()
+    {
+        QFETCH(QString, fileName);
+        QFETCH(QString, systemIconName);
+        QFETCH(QString, expectedIcon);
+        QFETCH(bool, hasBadge);
+
+        ensureTrayEngineReady();
+        QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/FileTile.qml"_s));
+        QVERIFY2(!component.isError(), qPrintable(component.errorString()));
+        const auto tile = std::unique_ptr<QObject>(component.createWithInitialProperties({
+            {u"fileName"_s, fileName},
+            {u"systemIconName"_s, systemIconName},
+        }));
+        QVERIFY2(tile, qPrintable(component.errorString()));
+
+        const auto kind = tile->property("kind").toMap();
+        QCOMPARE(kind.value(u"icon"_s).toString(), expectedIcon);
+        QCOMPARE(!tile->property("badge").isNull() && tile->property("badge").toMap().contains(u"icon"_s), hasBadge);
     }
 };
 

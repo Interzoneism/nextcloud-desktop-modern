@@ -21,6 +21,10 @@ if(NC_MODERN_UI)
         ${modern_SOURCE_DIR}/tray/traypopupcontroller.cpp
         ${modern_SOURCE_DIR}/tray/traypopupgeometry.h
         ${modern_SOURCE_DIR}/tray/traypopupgeometry.cpp
+        ${modern_SOURCE_DIR}/theme/moderniconprovider.h
+        ${modern_SOURCE_DIR}/theme/moderniconprovider.cpp
+        ${modern_SOURCE_DIR}/theme/settingsstyle.h
+        ${modern_SOURCE_DIR}/theme/settingsstyle.cpp
     )
 
     if(WIN32)

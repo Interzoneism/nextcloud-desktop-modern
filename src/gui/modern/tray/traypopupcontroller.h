@@ -36,6 +36,7 @@ class TrayPopupController : public QObject
     Q_PROPERTY(bool canPauseSync READ canPauseSync NOTIFY syncControlChanged)
     Q_PROPERTY(bool canResumeSync READ canResumeSync NOTIFY syncControlChanged)
     Q_PROPERTY(QString appName READ appName CONSTANT)
+    Q_PROPERTY(QString syncState READ syncState NOTIFY syncStateChanged)
 
 public:
     static TrayPopupController *instance();
@@ -45,6 +46,11 @@ public:
     [[nodiscard]] bool canPauseSync() const;
     [[nodiscard]] bool canResumeSync() const;
     [[nodiscard]] QString appName() const;
+
+    /// One of "ok", "syncing", "paused", "warning", "error" or "offline"; drives the popup's status colors.
+    [[nodiscard]] QString syncState() const;
+    /// Maps the icon chosen by SyncStatusSummary to a syncState() value.
+    [[nodiscard]] static QString syncStateForIcon(const QUrl &syncIcon, bool syncing);
 
     /// Shows the popup next to @p iconGeometry. Returns false if the window could not be created.
     bool show(const QRect &iconGeometry);
@@ -67,6 +73,7 @@ public:
 Q_SIGNALS:
     void currentUserChanged();
     void syncControlChanged();
+    void syncStateChanged();
     /// Asks the QML side to show the first tab again and scroll lists to the top.
     void aboutToShow();
 
@@ -77,6 +84,7 @@ private:
     void onCurrentUserChanged();
     void onWindowActiveChanged();
     void refreshSyncControl();
+    void refreshSyncState();
     [[nodiscard]] int currentUserId() const;
 
     QPointer<QQuickWindow> _window;
@@ -86,6 +94,7 @@ private:
     bool _hidingExplicitly = false;
     bool _canPauseSync = false;
     bool _canResumeSync = false;
+    QString _syncState;
 };
 
 }

@@ -7,11 +7,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-import Style
-import "../../tray"
 import "."
 
-// Scrollable list of activity preview rows with a message for the empty state.
+// Scrollable list of activity preview rows with an illustrated message for the empty state.
 ListView {
     id: root
 
@@ -24,7 +22,18 @@ ListView {
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    topMargin: ModernStyle.space1
+    bottomMargin: ModernStyle.space1
+    spacing: 2
+    ScrollBar.vertical: ScrollBar {
+        policy: ScrollBar.AsNeeded
+        contentItem: Rectangle {
+            implicitWidth: ModernStyle.space1
+            radius: width / 2
+            color: ModernStyle.textTertiary
+            opacity: parent.active ? 0.8 : 0.35
+        }
+    }
 
     delegate: ActivityPreviewDelegate {
         width: ListView.view.width
@@ -35,25 +44,30 @@ ListView {
 
     ColumnLayout {
         anchors.centerIn: parent
-        width: parent.width - 2 * ModernStyle.padding
-        spacing: ModernStyle.spacing
+        width: parent.width - 2 * ModernStyle.space6
+        spacing: ModernStyle.space3
         visible: root.count === 0
 
-        Image {
+        Rectangle {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: ModernStyle.avatarSize
-            Layout.preferredHeight: ModernStyle.avatarSize
-            sourceSize.width: ModernStyle.avatarSize
-            sourceSize.height: ModernStyle.avatarSize
-            source: ModernStyle.iconSource(root.emptyIconName, Style.wizardSecondaryText)
+            Layout.preferredWidth: ModernStyle.avatarSize + ModernStyle.space4
+            Layout.preferredHeight: ModernStyle.avatarSize + ModernStyle.space4
+            radius: width / 2
+            color: ModernStyle.surface
+
+            ModernIcon {
+                anchors.centerIn: parent
+                name: root.emptyIconName
+                size: ModernStyle.iconSize + ModernStyle.space1
+                color: ModernStyle.textTertiary
+            }
         }
 
-        EnforcedPlainTextLabel {
+        ModernLabel {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             text: root.emptyText
-            color: Style.wizardSecondaryText
-            font.pixelSize: ModernStyle.bodyPixelSize
+            color: ModernStyle.textSecondary
             wrapMode: Text.Wrap
         }
     }

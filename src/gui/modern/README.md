@@ -29,6 +29,22 @@ A left click on the tray icon opens a frameless popup next to the icon instead o
 `TrayPopupController` owns the window and its actions; `TrayPopupGeometry` places it on the taskbar side
 of the icon. The popup closes when it loses focus or on Escape.
 
+## Look and feel (`theme/`, `qml/ModernStyle.qml`, `icons/`)
+
+The popup and the Settings window share one design: neutral surfaces, rounded cards, a 4 px spacing grid,
+Segoe UI Variable on Windows and the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
+(MIT). The accent color is the server's theme color in the popup and the Nextcloud blue in Settings.
+
+- `qml/ModernStyle.qml` holds the design tokens (light and dark palette, type scale, spacing, radii) and picks the
+  file-type tile and change badge of a Recent row from the file name.
+- `icons/` holds the monochrome icons. QML draws them in any color through
+  `image://modern-icon/<name>/<color>` (`ModernIconProvider`); C++ uses `ModernIconProvider::renderIcon()`.
+- `theme/settingsstyle.cpp` restyles the upstream Settings window from `SettingsDialog::customizeStyle()`:
+  stylesheet, font and navigation and shortcut icons. Its palette mirrors `ModernStyle.qml`.
+
+To add an icon, copy the 20 px (or 16 px for badges) SVG from `@fluentui/svg-icons` into `icons/` under a
+descriptive name and list it in `modern.qrc`.
+
 ## Diagnostics (`diagnostics/`)
 
 All diagnostics are written below `%LOCALAPPDATA%\Nextcloud\diagnostics\` on Windows

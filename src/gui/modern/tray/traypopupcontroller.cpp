@@ -8,6 +8,7 @@
 #include "activity/syncstatussummary.h"
 #include "folderman.h"
 #include "modern/diagnostics/diagnostics.h"
+#include "modern/theme/moderniconprovider.h"
 #include "modern/tray/traypopupgeometry.h"
 #include "systray.h"
 #include "theme.h"
@@ -60,8 +61,11 @@ TrayPopupController::TrayPopupController(QObject *parent)
     connect(UserModel::instance(), &UserModel::currentUserChanged, this, &TrayPopupController::onCurrentUserChanged);
     connect(FolderMan::instance(), &FolderMan::folderSyncStateChange, this, &TrayPopupController::refreshSyncControl);
     connect(FolderMan::instance(), &FolderMan::folderListChanged, this, &TrayPopupController::refreshSyncControl);
+    connect(_syncStatus, &SyncStatusSummary::syncIconChanged, this, &TrayPopupController::refreshSyncState);
+    connect(_syncStatus, &SyncStatusSummary::syncingChanged, this, &TrayPopupController::refreshSyncState);
     onCurrentUserChanged();
     refreshSyncControl();
+    refreshSyncState();
 }
 
 User *TrayPopupController::currentUser() const
@@ -87,6 +91,50 @@ bool TrayPopupController::canResumeSync() const
 QString TrayPopupController::appName() const
 {
     return Theme::instance()->appNameGUI();
+}
+
+QString TrayPopupController::syncState() const
+{
+    return _syncState;
+}
+
+QString TrayPopupController::syncStateForIcon(const QUrl &syncIcon, const bool syncing)
+{
+    if (syncing) {
+        return u"syncing"_s;
+    }
+
+    const auto theme = Theme::instance();
+    if (syncIcon == theme->ok() || syncIcon == theme->syncStatusOk()) {
+        return u"ok"_s;
+    }
+    if (syncIcon == theme->sync()) {
+        return u"syncing"_s;
+    }
+    if (syncIcon == theme->pause()) {
+        return u"paused"_s;
+    }
+    if (syncIcon == theme->warning()) {
+        return u"warning"_s;
+    }
+    if (syncIcon == theme->offline() || syncIcon == theme->folderOffline()) {
+        return u"offline"_s;
+    }
+    if (syncIcon == theme->error()) {
+        return u"error"_s;
+    }
+    return u"ok"_s;
+}
+
+void TrayPopupController::refreshSyncState()
+{
+    const auto state = syncStateForIcon(_syncStatus->syncIcon(), _syncStatus->syncing());
+    if (state == _syncState) {
+        return;
+    }
+
+    _syncState = state;
+    Q_EMIT syncStateChanged();
 }
 
 bool TrayPopupController::show(const QRect &iconGeometry)
@@ -149,6 +197,9 @@ bool TrayPopupController::ensureWindow()
     }
 
     initModernTrayResources();
+    if (!engine->imageProvider(QLatin1String(ModernIconProvider::providerId))) {
+        engine->addImageProvider(QLatin1String(ModernIconProvider::providerId), new ModernIconProvider);
+    }
     QQmlComponent component(engine, QUrl(trayPopupQmlUrl));
     if (component.isError()) {
         qCWarning(lcModernTrayPopup) << "Could not load the tray popup:" << component.errorString();

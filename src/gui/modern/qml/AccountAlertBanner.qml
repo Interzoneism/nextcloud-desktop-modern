@@ -7,11 +7,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-import Style
-import "../../tray"
 import "."
 
-// Highlighted row for an account problem that needs attention, such as sync errors or conflicts.
+// Highlighted card for an account problem that needs attention, such as sync errors or conflicts.
 ItemDelegate {
     id: root
 
@@ -20,41 +18,45 @@ ItemDelegate {
     readonly property string title: alert ? alert.title ?? "" : ""
 
     visible: title !== ""
-    horizontalPadding: ModernStyle.padding
-    verticalPadding: ModernStyle.spacing
+    horizontalPadding: ModernStyle.space3
+    verticalPadding: ModernStyle.space2 + 2
     hoverEnabled: true
+
     Accessible.name: title
 
     background: Rectangle {
-        radius: ModernStyle.alertRadius
-        color: root.hovered ? Style.listItemHoverBackground : Style.wizardRowBackground
-        border.color: Style.wizardWarningBorder
-        border.width: ModernStyle.popupBorderWidth
+        radius: ModernStyle.radius
+        color: root.hovered ? Qt.darker(ModernStyle.warningSoft, ModernStyle.dark ? 0.9 : 1.03) : ModernStyle.warningSoft
+        border.color: ModernStyle.warningBorder
+        border.width: 1
     }
 
     contentItem: RowLayout {
-        spacing: ModernStyle.spacing
+        spacing: ModernStyle.space3
 
-        Image {
-            Layout.preferredWidth: ModernStyle.iconSize
-            Layout.preferredHeight: ModernStyle.iconSize
-            sourceSize.width: ModernStyle.iconSize
-            sourceSize.height: ModernStyle.iconSize
-            source: root.alert ? root.alert.icon ?? "" : ""
+        ModernIcon {
+            name: "status-warning"
+            color: ModernStyle.warning
         }
 
-        EnforcedPlainTextLabel {
+        ModernLabel {
             Layout.fillWidth: true
             text: root.title
-            color: Style.wizardWarningText
-            font.pixelSize: ModernStyle.bodyPixelSize
+            font.weight: Font.Medium
             elide: Text.ElideRight
         }
 
-        EnforcedPlainTextLabel {
+        ModernLabel {
             text: qsTr("Details")
-            color: Style.wizardWarningText
-            font.pixelSize: ModernStyle.captionPixelSize
+            color: ModernStyle.warning
+            font.pixelSize: ModernStyle.captionSize
+            font.weight: Font.DemiBold
+        }
+
+        ModernIcon {
+            name: "chevron-right"
+            size: ModernStyle.smallIconSize
+            color: ModernStyle.warning
         }
     }
 }
