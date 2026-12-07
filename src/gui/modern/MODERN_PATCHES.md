@@ -14,6 +14,7 @@ Each hook is guarded by `NC_MODERN_UI` where it is C++ code.
 | `src/gui/main.cpp` | Calls `Modern::Diagnostics::installEarly()` at the start of `runApplication()` and `Modern::Diagnostics::onApplicationStarted()` before `app.exec()` | Installs the structured log and crash handler as early as possible; reports a previous crash |
 | `src/gui/systray.cpp` | Includes `modern/tray/traypopupcontroller.h`; `showTrayPopup()` and `hideWindow()` use `Modern::TrayPopupController` instead of `showQtTrayPopup()`/`hideQtTrayPopup()` on Windows and Linux | Opens the modern tray popup on a tray icon click; macOS keeps its native popup |
 | `src/gui/settingsdialog.cpp` | Includes `modern/theme/settingsstyle.h`; `customizeStyle()` ends with `Modern::SettingsStyle::apply(this)` | Gives the Settings window the modern colors, cards, font and icons |
+| `test/testsettingsdialog.cpp` | Under `NC_MODERN_UI` (set by `test/modern/CMakeLists.txt`), the panel color tests expect the modern card and window colors | The modern style replaces the upstream panel colors on purpose |
 | `test/CMakeLists.txt` | `add_subdirectory(modern)` when `NC_MODERN_UI` is on | Builds the module's tests |
 
 `REUSE.toml` has an annotation for the Fluent UI icons in `src/gui/modern/icons/`.

@@ -15,7 +15,7 @@ class QDialog;
 namespace OCC::Modern::SettingsStyle
 {
 
-/// Colors of the modern UI for one appearance; they match ModernStyle.qml.
+/// Colors of the modern Settings window. The window follows the system; cards, text and states match ModernStyle.qml.
 struct Palette {
     QColor window;
     QColor card;
@@ -31,6 +31,7 @@ struct Palette {
     QColor accentText;
 };
 
+/// Light or dark palette, chosen by the lightness of the system window color.
 [[nodiscard]] Palette paletteFor(const QPalette &systemPalette, const QColor &accent);
 
 /// Stylesheet for the settings dialog: soft navigation, rounded cards and buttons.

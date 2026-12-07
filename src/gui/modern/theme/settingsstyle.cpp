@@ -12,6 +12,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QDialog>
+#include <QGuiApplication>
 #include <QHash>
 #include <QPainter>
 #include <QPixmap>
@@ -46,7 +47,7 @@ QColor withAlpha(QColor color, const double alpha)
 
 void applyIcons(QDialog *dialog)
 {
-    const auto palette = paletteFor(dialog->palette(), Theme::instance()->wizardHeaderBackgroundColor());
+    const auto palette = paletteFor(QGuiApplication::palette(), Theme::instance()->wizardHeaderBackgroundColor());
 
     const auto toolButtons = dialog->findChildren<QToolButton *>();
     for (const auto button : toolButtons) {
@@ -83,12 +84,13 @@ void scheduleIcons(QDialog *dialog)
 
 Palette paletteFor(const QPalette &systemPalette, const QColor &accent)
 {
-    const auto dark = systemPalette.color(QPalette::Window).lightness() < darkWindowLightnessThreshold;
+    const auto window = systemPalette.color(QPalette::Window);
+    const auto dark = window.lightness() < darkWindowLightnessThreshold;
     if (dark) {
         return {
-            .window = QColor(u"#1c1d20"_s),
-            .card = QColor(u"#25272b"_s),
-            .border = QColor(u"#34363b"_s),
+            .window = window,
+            .card = QColor(u"#2b2d31"_s),
+            .border = QColor(u"#3a3c41"_s),
             .divider = QColor(u"#2c2e32"_s),
             .text = QColor(u"#f2f3f5"_s),
             .textSecondary = QColor(u"#a7acb4"_s),
@@ -101,7 +103,7 @@ Palette paletteFor(const QPalette &systemPalette, const QColor &accent)
         };
     }
     return {
-        .window = QColor(u"#f6f7f9"_s),
+        .window = window,
         .card = QColor(u"#ffffff"_s),
         .border = QColor(u"#e4e7eb"_s),
         .divider = QColor(u"#eceef1"_s),
@@ -121,7 +123,8 @@ QString dialogStyleSheet(const Palette &palette)
     // %1 window, %2 card, %3 border, %4 divider, %5 text, %6 secondary text, %7 disabled text, %8 hover, %9 pressed
     return uR"(
 #Settings { background: %1; color: %5; }
-#settings_navigation_scroll, #settings_navigation { background: transparent; border: none; padding: 0px; }
+#settings_navigation_scroll { background: %1; border: none; padding: 0px; }
+#settings_navigation { background: transparent; border: none; padding: 0px; }
 #settings_content, #settings_content_scroll { background: transparent; border: none; }
 
 #generalGroupBox, #fileProviderGroupBox, #notificationsGroupBox, #advancedGroupBox, #syncBehaviorGroupBox,
@@ -260,7 +263,7 @@ void apply(QDialog *dialog)
         return;
     }
 
-    const auto palette = paletteFor(dialog->palette(), Theme::instance()->wizardHeaderBackgroundColor());
+    const auto palette = paletteFor(QGuiApplication::palette(), Theme::instance()->wizardHeaderBackgroundColor());
 
 #ifdef Q_OS_WIN
     auto font = dialog->font();
