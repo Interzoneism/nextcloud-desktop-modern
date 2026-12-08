@@ -23,6 +23,7 @@ ItemDelegate {
 
     signal actionTriggered(int activityIndex, int actionIndex, string actionType)
     signal dismissRequested(int activityIndex)
+    signal contextMenuRequested(int activityIndex, point position)
 
     implicitHeight: Math.max(ModernStyle.listRowMinimumHeight, contentRow.implicitHeight + 2 * ModernStyle.space2)
     leftInset: ModernStyle.space2
@@ -32,6 +33,13 @@ ItemDelegate {
     hoverEnabled: true
 
     Accessible.name: title === "" ? subtitle : subtitle === "" ? title : title + ", " + subtitle
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: eventPoint => root.contextMenuRequested(root.modelData.activityIndex, eventPoint.position)
+    }
+
+    Keys.onMenuPressed: root.contextMenuRequested(root.modelData.activityIndex, Qt.point(root.width / 2, root.height / 2))
 
     background: Rectangle {
         radius: ModernStyle.radius
@@ -64,7 +72,7 @@ ItemDelegate {
                 }
 
                 ModernLabel {
-                    text: root.modelData.dateTime ?? ""
+                    text: ModernStyle.relativeTime(root.modelData.dateTime)
                     color: ModernStyle.textTertiary
                     font.pixelSize: ModernStyle.smallSize
                     visible: text !== ""

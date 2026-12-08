@@ -9,6 +9,7 @@
         <file alias="src/gui/modern/qml/ActivityPreviewDelegate.qml">qml/ActivityPreviewDelegate.qml</file>
         <file alias="src/gui/modern/qml/ActivityPreviewList.qml">qml/ActivityPreviewList.qml</file>
         <file alias="src/gui/modern/qml/FileTile.qml">qml/FileTile.qml</file>
+        <file alias="src/gui/modern/qml/ItemContextMenu.qml">qml/ItemContextMenu.qml</file>
         <file alias="src/gui/modern/qml/ModernIcon.qml">qml/ModernIcon.qml</file>
         <file alias="src/gui/modern/qml/ModernLabel.qml">qml/ModernLabel.qml</file>
         <file alias="src/gui/modern/qml/ModernStyle.qml">qml/ModernStyle.qml</file>
@@ -17,6 +18,7 @@
         <file alias="src/gui/modern/qml/PopupMenu.qml">qml/PopupMenu.qml</file>
         <file alias="src/gui/modern/qml/PopupMenuItem.qml">qml/PopupMenuItem.qml</file>
         <file alias="src/gui/modern/qml/PopupTabButton.qml">qml/PopupTabButton.qml</file>
+        <file alias="src/gui/modern/qml/ServerLogo.qml">qml/ServerLogo.qml</file>
         <file alias="src/gui/modern/qml/StatusDot.qml">qml/StatusDot.qml</file>
         <file alias="src/gui/modern/qml/SyncStatusBar.qml">qml/SyncStatusBar.qml</file>
         <file alias="src/gui/modern/qml/TrayPopup.qml">qml/TrayPopup.qml</file>
@@ -46,11 +48,13 @@
         <file>icons/file-text.svg</file>
         <file>icons/file-video.svg</file>
         <file>icons/folder-open.svg</file>
+        <file>icons/globe.svg</file>
         <file>icons/help.svg</file>
         <file>icons/history.svg</file>
         <file>icons/info.svg</file>
         <file>icons/log.svg</file>
         <file>icons/more.svg</file>
+        <file>icons/open-file.svg</file>
         <file>icons/open-web.svg</file>
         <file>icons/pause.svg</file>
         <file>icons/people.svg</file>

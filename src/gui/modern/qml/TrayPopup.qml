@@ -115,6 +115,7 @@ Window {
 
                 ActivityPreviewList {
                     id: recentList
+                    controller: root.controller
                     objectName: "modernPopupRecentList"
                     model: root.recentActivities
                     emptyIconName: "history"
@@ -124,6 +125,7 @@ Window {
 
                 ActivityPreviewList {
                     id: notificationList
+                    controller: root.controller
                     objectName: "modernPopupNotificationList"
                     model: root.notifications
                     emptyIconName: "alert"

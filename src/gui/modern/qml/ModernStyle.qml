@@ -83,6 +83,9 @@ QtObject {
     readonly property int statusDotSize: 14
     readonly property int statusDotRing: 2
     readonly property int menuWidth: 220
+    readonly property int logoChipHeight: 30
+    readonly property int logoHeight: 20
+    readonly property int logoMaximumWidth: 160
 
     function icon(name, color) {
         return "image://modern-icon/" + name + "/" + color
@@ -120,6 +123,34 @@ QtObject {
         default:
             return "status-ok"
         }
+    }
+
+    // Short age of a date for list rows: "now", "5m", "3h", "2d" or a date. Strings are shown as they are.
+    function relativeTime(value) {
+        if (value === undefined || value === null || value === "") {
+            return ""
+        }
+        if (!(value instanceof Date)) {
+            return String(value)
+        }
+        const seconds = Math.max(0, (Date.now() - value.getTime()) / 1000)
+        if (seconds < 60) {
+            //: Age of a file change that happened less than a minute ago
+            return qsTr("now")
+        }
+        if (seconds < 3600) {
+            //: Age in minutes, %1 is a number, for example "5m"
+            return qsTr("%1m").arg(Math.floor(seconds / 60))
+        }
+        if (seconds < 86400) {
+            //: Age in hours, %1 is a number, for example "3h"
+            return qsTr("%1h").arg(Math.floor(seconds / 3600))
+        }
+        if (seconds < 7 * 86400) {
+            //: Age in days, %1 is a number, for example "2d"
+            return qsTr("%1d").arg(Math.floor(seconds / 86400))
+        }
+        return value.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
     }
 
     function alpha(color, opacity) {

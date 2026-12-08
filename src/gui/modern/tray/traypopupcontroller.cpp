@@ -5,17 +5,24 @@
 
 #include "traypopupcontroller.h"
 
+#include "account.h"
+#include "accountmanager.h"
+#include "accountstate.h"
+#include "activity/activitylistmodel.h"
 #include "activity/syncstatussummary.h"
+#include "capabilities.h"
 #include "folderman.h"
 #include "modern/diagnostics/diagnostics.h"
 #include "modern/theme/moderniconprovider.h"
 #include "modern/tray/traypopupgeometry.h"
+#include "openfilemanager.h"
 #include "systray.h"
 #include "theme.h"
 #include "tray/usermodel.h"
 
 #include <QDesktopServices>
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QQmlApplicationEngine>
@@ -61,6 +68,8 @@ TrayPopupController::TrayPopupController(QObject *parent)
     connect(UserModel::instance(), &UserModel::currentUserChanged, this, &TrayPopupController::onCurrentUserChanged);
     connect(FolderMan::instance(), &FolderMan::folderSyncStateChange, this, &TrayPopupController::refreshSyncControl);
     connect(FolderMan::instance(), &FolderMan::folderListChanged, this, &TrayPopupController::refreshSyncControl);
+    connect(AccountManager::instance(), &AccountManager::capabilitiesChanged, this, &TrayPopupController::brandingChanged);
+    connect(this, &TrayPopupController::currentUserChanged, this, &TrayPopupController::brandingChanged);
     connect(_syncStatus, &SyncStatusSummary::syncIconChanged, this, &TrayPopupController::refreshSyncState);
     connect(_syncStatus, &SyncStatusSummary::syncingChanged, this, &TrayPopupController::refreshSyncState);
     onCurrentUserChanged();
@@ -149,7 +158,6 @@ bool TrayPopupController::show(const QRect &iconGeometry)
     }
 
     refreshSyncControl();
-    UserModel::instance()->fetchCurrentActivityModel();
     Q_EMIT aboutToShow();
 
     auto screen = iconGeometry.isValid() ? QGuiApplication::screenAt(iconGeometry.center()) : nullptr;
@@ -165,7 +173,119 @@ bool TrayPopupController::show(const QRect &iconGeometry)
     _window->show();
     _window->raise();
     _window->requestActivate();
+
+    // Activities are only fetched while an activity surface counts as open, which Systray records after show() returns.
+    QTimer::singleShot(0, this, &TrayPopupController::refreshActivities);
     return true;
+}
+
+void TrayPopupController::refreshActivities()
+{
+    if (!isVisible()) {
+        return;
+    }
+
+    UserModel::instance()->fetchCurrentActivityModel();
+    UserModel::instance()->fetchActivityPreview(currentUserId());
+}
+
+QUrl TrayPopupController::serverLogo() const
+{
+    if (hasServerLogo()) {
+        return currentAccount()->capabilities().serverLogo();
+    }
+    return QUrl(u"qrc:/client/theme/colored/wizard_logo.svg"_s);
+}
+
+bool TrayPopupController::hasServerLogo() const
+{
+    const auto account = currentAccount();
+    if (!account) {
+        return false;
+    }
+    const auto logo = account->capabilities().serverLogo();
+    return logo.isValid() && !logo.isEmpty();
+}
+
+QColor TrayPopupController::brandColor() const
+{
+    if (const auto account = currentAccount()) {
+        const auto color = account->capabilities().serverColor();
+        if (color.isValid()) {
+            return color;
+        }
+    }
+    return Theme::instance()->wizardHeaderBackgroundColor();
+}
+
+AccountPtr TrayPopupController::currentAccount() const
+{
+    if (!_currentUser) {
+        return {};
+    }
+    const auto accountState = _currentUser->accountState();
+    return accountState ? accountState->account() : AccountPtr{};
+}
+
+QModelIndex TrayPopupController::activityModelIndex(const int activityIndex) const
+{
+    if (!_currentUser || activityIndex < 0) {
+        return {};
+    }
+    const auto model = _currentUser->getActivityModel();
+    if (!model || activityIndex >= model->rowCount()) {
+        return {};
+    }
+    return model->index(activityIndex, 0);
+}
+
+QVariantMap TrayPopupController::itemTargets(const int activityIndex) const
+{
+    const auto index = activityModelIndex(activityIndex);
+    if (!index.isValid()) {
+        return {};
+    }
+
+    auto targets = QVariantMap{};
+    const auto localPath = index.data(ActivityListModel::OpenablePathRole).toString();
+    if (!localPath.isEmpty() && QFileInfo::exists(localPath)) {
+        targets.insert(u"localPath"_s, localPath);
+    }
+    const auto webUrl = QUrl(index.data(ActivityListModel::LinkRole).toString());
+    if (webUrl.isValid() && (webUrl.scheme() == "https"_L1 || webUrl.scheme() == "http"_L1)) {
+        targets.insert(u"webUrl"_s, webUrl);
+    }
+    return targets;
+}
+
+void TrayPopupController::openItemLocally(const int activityIndex)
+{
+    const auto localPath = itemTargets(activityIndex).value(u"localPath"_s).toString();
+    if (localPath.isEmpty()) {
+        return;
+    }
+    hide();
+    QDesktopServices::openUrl(QUrl::fromLocalFile(localPath));
+}
+
+void TrayPopupController::showItemInFolder(const int activityIndex)
+{
+    const auto localPath = itemTargets(activityIndex).value(u"localPath"_s).toString();
+    if (localPath.isEmpty()) {
+        return;
+    }
+    hide();
+    showInFileManager(localPath);
+}
+
+void TrayPopupController::openItemInBrowser(const int activityIndex)
+{
+    const auto webUrl = itemTargets(activityIndex).value(u"webUrl"_s).toUrl();
+    if (!webUrl.isValid()) {
+        return;
+    }
+    hide();
+    QDesktopServices::openUrl(webUrl);
 }
 
 void TrayPopupController::hide()
@@ -244,6 +364,9 @@ void TrayPopupController::onCurrentUserChanged()
     _currentUser = user;
     _syncStatus->loadForAccount(user ? user->accountState() : AccountStatePtr{});
     Q_EMIT currentUserChanged();
+    if (isVisible()) {
+        refreshActivities();
+    }
 }
 
 void TrayPopupController::refreshSyncControl()

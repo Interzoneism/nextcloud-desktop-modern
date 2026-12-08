@@ -262,6 +262,75 @@ private Q_SLOTS:
         QCOMPARE(kind.value(u"icon"_s).toString(), expectedIcon);
         QCOMPARE(!tile->property("badge").isNull() && tile->property("badge").toMap().contains(u"icon"_s), hasBadge);
     }
+    void brandingFallsBackWithoutAccount()
+    {
+        ensureTrayEngineReady();
+        const auto controller = TrayPopupController::instance();
+        QVERIFY(!controller->currentUser());
+        QVERIFY(!controller->hasServerLogo());
+        QCOMPARE(controller->serverLogo(), QUrl(u"qrc:/client/theme/colored/wizard_logo.svg"_s));
+        QCOMPARE(controller->brandColor(), OCC::Theme::instance()->wizardHeaderBackgroundColor());
+    }
+
+    void itemTargetsAreEmptyForUnknownRows()
+    {
+        const auto controller = TrayPopupController::instance();
+        QVERIFY(controller->itemTargets(-1).isEmpty());
+        QVERIFY(controller->itemTargets(0).isEmpty());
+        QVERIFY(controller->itemTargets(1000).isEmpty());
+        // Nothing to open: these must not crash or open anything.
+        controller->openItemLocally(0);
+        controller->showItemInFolder(0);
+        controller->openItemInBrowser(0);
+    }
+
+    void contextMenuOffersOnlyAvailableTargets_data()
+    {
+        QTest::addColumn<QVariantMap>("targets");
+        QTest::addColumn<bool>("canDismiss");
+        QTest::addColumn<bool>("hasEntries");
+        QTest::addColumn<bool>("openVisible");
+        QTest::addColumn<bool>("browserVisible");
+
+        QTest::newRow("local and web") << QVariantMap{{u"localPath"_s, u"/tmp/a.txt"_s}, {u"webUrl"_s, QUrl(u"https://cloud.example.com/f/1"_s)}} << false
+                                       << true << true << true;
+        QTest::newRow("web only") << QVariantMap{{u"webUrl"_s, QUrl(u"https://cloud.example.com/f/1"_s)}} << false << true << false << true;
+        QTest::newRow("dismiss only") << QVariantMap{} << true << true << false << false;
+        QTest::newRow("nothing") << QVariantMap{} << false << false << false << false;
+    }
+
+    void contextMenuOffersOnlyAvailableTargets()
+    {
+        QFETCH(QVariantMap, targets);
+        QFETCH(bool, canDismiss);
+        QFETCH(bool, hasEntries);
+        QFETCH(bool, openVisible);
+        QFETCH(bool, browserVisible);
+
+        ensureTrayEngineReady();
+        QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/ItemContextMenu.qml"_s));
+        QVERIFY2(!component.isError(), qPrintable(component.errorString()));
+        const auto menu = std::unique_ptr<QObject>(component.createWithInitialProperties({
+            {u"activityIndex"_s, 3},
+            {u"targets"_s, targets},
+            {u"canDismiss"_s, canDismiss},
+        }));
+        QVERIFY2(menu, qPrintable(component.errorString()));
+        QCOMPARE(menu->property("hasEntries").toBool(), hasEntries);
+
+        const auto openItem = menu->findChild<QObject *>(u"modernContextMenuOpen"_s);
+        const auto browserItem = menu->findChild<QObject *>(u"modernContextMenuOpenInBrowser"_s);
+        QVERIFY(openItem);
+        QVERIFY(browserItem);
+        // The entries' own visibility also depends on the menu being open, so check the flags they bind to.
+        QCOMPARE(menu->property("hasLocalFile").toBool(), openVisible);
+        QCOMPARE(menu->property("hasWebUrl").toBool(), browserVisible);
+
+        QSignalSpy browserSpy(menu.get(), SIGNAL(openInBrowserRequested(int)));
+        QVERIFY(QMetaObject::invokeMethod(browserItem, "triggered"));
+        QCOMPARE(browserSpy.count(), 1);
+        QCOMPARE(browserSpy.first().at(0).toInt(), 3);
+    }
 };
 
 QTEST_MAIN(TestModernTrayPopup)

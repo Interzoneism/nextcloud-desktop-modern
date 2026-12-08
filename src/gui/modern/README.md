@@ -20,10 +20,13 @@ folder. Both clients share the same account settings, so quit the official clien
 A left click on the tray icon opens a frameless popup next to the icon instead of the upstream menu
 (Windows and Linux; macOS keeps its native popup). It shows:
 
-- the current account with buttons to open the local folder and the web interface,
+- the account avatar (hover for the user name) next to the server's theming logo on its brand color, with the
+  server address below, and buttons to open the local folder and the web interface,
 - the overall sync state with progress and pause or resume,
 - a banner when the account needs attention (sync errors, conflicts, terms of service),
-- a **Recent** tab with the latest file changes and a **Notifications** tab with server notifications,
+- a **Recent** tab with the latest file changes and a **Notifications** tab with server notifications; both are
+  fetched when the popup opens, and a right click on a row offers Open, Show in File Explorer and Open in browser
+  where the file exists locally or has a web link,
 - a cog menu with Settings, all activity, the log folder, Help and Quit.
 
 `TrayPopupController` owns the window and its actions; `TrayPopupGeometry` places it on the taskbar side

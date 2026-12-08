@@ -13,6 +13,7 @@ Each hook is guarded by `NC_MODERN_UI` where it is C++ code.
 | `src/gui/CMakeLists.txt` | `include(modern/CMakeLists.txt)` after the assistant include | Builds the module into `nextcloudCore` |
 | `src/gui/main.cpp` | Calls `Modern::Diagnostics::installEarly()` at the start of `runApplication()` and `Modern::Diagnostics::onApplicationStarted()` before `app.exec()` | Installs the structured log and crash handler as early as possible; reports a previous crash |
 | `src/gui/systray.cpp` | Includes `modern/tray/traypopupcontroller.h`; `showTrayPopup()` and `hideWindow()` use `Modern::TrayPopupController` instead of `showQtTrayPopup()`/`hideQtTrayPopup()` on Windows and Linux | Opens the modern tray popup on a tray icon click; macOS keeps its native popup |
+| `src/libsync/capabilities.h`, `.cpp` | New public `Capabilities::serverLogo()` (the theming `logo` URL), tested in `test/testcapabilities.cpp` | The popup header shows the server's logo; a plain accessor that could go upstream |
 | `src/gui/settingsdialog.cpp` | Includes `modern/theme/settingsstyle.h`; `customizeStyle()` ends with `Modern::SettingsStyle::apply(this)` | Gives the Settings window the modern colors, cards, font and icons |
 | `test/testsettingsdialog.cpp` | Under `NC_MODERN_UI` (set by `test/modern/CMakeLists.txt`), the panel color tests expect the modern card and window colors | The modern style replaces the upstream panel colors on purpose |
 | `test/CMakeLists.txt` | `add_subdirectory(modern)` when `NC_MODERN_UI` is on | Builds the module's tests |

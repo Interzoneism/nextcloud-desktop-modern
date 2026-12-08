@@ -20,18 +20,24 @@ RowLayout {
     spacing: ModernStyle.space3
 
     Item {
+        id: avatar
+        objectName: "modernPopupAvatar"
         Layout.preferredWidth: ModernStyle.avatarSize
         Layout.preferredHeight: ModernStyle.avatarSize
 
+        readonly property string displayName: root.user ? root.user.name : root.controller.appName
+
+        Accessible.role: Accessible.Graphic
+        Accessible.name: displayName
+
         Rectangle {
-            id: avatarCircle
             anchors.fill: parent
             radius: width / 2
             color: ModernStyle.accentSoft
 
             ModernLabel {
                 anchors.centerIn: parent
-                text: root.initials(root.user ? root.user.name : root.controller.appName)
+                text: root.initials(avatar.displayName)
                 color: ModernStyle.accentText
                 font.pixelSize: ModernStyle.titleSize
                 font.weight: Font.DemiBold
@@ -57,27 +63,35 @@ RowLayout {
             state: root.controller.syncState
             visible: root.user !== null
         }
+
+        HoverHandler {
+            id: avatarHover
+        }
+
+        ToolTip.visible: avatarHover.hovered
+        ToolTip.text: displayName
+        ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
     }
 
     ColumnLayout {
         Layout.fillWidth: true
-        spacing: 1
+        spacing: ModernStyle.space1
 
-        ModernLabel {
-            objectName: "modernPopupAccountName"
-            Layout.fillWidth: true
-            text: root.user ? root.user.name : root.controller.appName
-            font.family: ModernStyle.displayFontFamily
-            font.pixelSize: ModernStyle.titleSize
-            font.weight: Font.DemiBold
-            elide: Text.ElideRight
+        ServerLogo {
+            objectName: "modernPopupServerLogo"
+            Layout.maximumWidth: parent.width
+            source: root.controller.serverLogo
+            brandColor: root.controller.brandColor
+            drawnOnBrandColor: root.controller.hasServerLogo
+            fallbackText: root.user ? root.user.name : root.controller.appName
         }
 
         ModernLabel {
+            objectName: "modernPopupServerAddress"
             Layout.fillWidth: true
             text: root.user ? root.user.server : qsTr("No account configured")
             color: ModernStyle.textSecondary
-            font.pixelSize: ModernStyle.captionSize
+            font.pixelSize: ModernStyle.smallSize
             elide: Text.ElideRight
         }
     }

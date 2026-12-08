@@ -5,10 +5,16 @@
 
 #pragma once
 
+#include "accountfwd.h"
+
+#include <QColor>
 #include <QElapsedTimer>
+#include <QModelIndex>
 #include <QObject>
 #include <QPointer>
 #include <QRect>
+#include <QUrl>
+#include <QVariantMap>
 
 class QQuickWindow;
 
@@ -37,6 +43,9 @@ class TrayPopupController : public QObject
     Q_PROPERTY(bool canResumeSync READ canResumeSync NOTIFY syncControlChanged)
     Q_PROPERTY(QString appName READ appName CONSTANT)
     Q_PROPERTY(QString syncState READ syncState NOTIFY syncStateChanged)
+    Q_PROPERTY(QUrl serverLogo READ serverLogo NOTIFY brandingChanged)
+    Q_PROPERTY(QColor brandColor READ brandColor NOTIFY brandingChanged)
+    Q_PROPERTY(bool hasServerLogo READ hasServerLogo NOTIFY brandingChanged)
 
 public:
     static TrayPopupController *instance();
@@ -51,6 +60,19 @@ public:
     [[nodiscard]] QString syncState() const;
     /// Maps the icon chosen by SyncStatusSummary to a syncState() value.
     [[nodiscard]] static QString syncStateForIcon(const QUrl &syncIcon, bool syncing);
+
+    /// The current server's theming logo, or the client's own logo when the server sends none.
+    [[nodiscard]] QUrl serverLogo() const;
+    /// True when serverLogo() comes from the server; the client's own logo is drawn without the brand background.
+    [[nodiscard]] bool hasServerLogo() const;
+    /// Background color the server logo is designed for.
+    [[nodiscard]] QColor brandColor() const;
+
+    /// What can be opened for a Recent or Notifications row: "localPath" (an existing local file or folder) and "webUrl".
+    Q_INVOKABLE [[nodiscard]] QVariantMap itemTargets(int activityIndex) const;
+    Q_INVOKABLE void openItemLocally(int activityIndex);
+    Q_INVOKABLE void showItemInFolder(int activityIndex);
+    Q_INVOKABLE void openItemInBrowser(int activityIndex);
 
     /// Shows the popup next to @p iconGeometry. Returns false if the window could not be created.
     bool show(const QRect &iconGeometry);
@@ -74,6 +96,7 @@ Q_SIGNALS:
     void currentUserChanged();
     void syncControlChanged();
     void syncStateChanged();
+    void brandingChanged();
     /// Asks the QML side to show the first tab again and scroll lists to the top.
     void aboutToShow();
 
@@ -85,6 +108,9 @@ private:
     void onWindowActiveChanged();
     void refreshSyncControl();
     void refreshSyncState();
+    void refreshActivities();
+    [[nodiscard]] QModelIndex activityModelIndex(int activityIndex) const;
+    [[nodiscard]] OCC::AccountPtr currentAccount() const;
     [[nodiscard]] int currentUserId() const;
 
     QPointer<QQuickWindow> _window;

@@ -20,6 +20,9 @@ ListView {
     signal actionTriggered(int activityIndex, int actionIndex, string actionType)
     signal dismissRequested(int activityIndex)
 
+    // Supplies itemTargets(), openItemLocally(), showItemInFolder() and openItemInBrowser() for the context menu.
+    property var controller: null
+
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     topMargin: ModernStyle.space1
@@ -36,10 +39,34 @@ ListView {
     }
 
     delegate: ActivityPreviewDelegate {
+        id: row
         width: ListView.view.width
         onClicked: root.itemClicked(modelData)
         onActionTriggered: (activityIndex, actionIndex, actionType) => root.actionTriggered(activityIndex, actionIndex, actionType)
         onDismissRequested: activityIndex => root.dismissRequested(activityIndex)
+        onContextMenuRequested: (activityIndex, position) => root.openContextMenu(row, activityIndex, row.canDismiss, position)
+    }
+
+    ItemContextMenu {
+        id: contextMenu
+        objectName: "modernPreviewContextMenu"
+        onOpenLocallyRequested: activityIndex => root.controller.openItemLocally(activityIndex)
+        onShowInFolderRequested: activityIndex => root.controller.showItemInFolder(activityIndex)
+        onOpenInBrowserRequested: activityIndex => root.controller.openItemInBrowser(activityIndex)
+        onDismissRequested: activityIndex => root.dismissRequested(activityIndex)
+    }
+
+    function openContextMenu(row, activityIndex, canDismiss, position) {
+        if (!controller) {
+            return
+        }
+        contextMenu.activityIndex = activityIndex
+        contextMenu.targets = controller.itemTargets(activityIndex)
+        contextMenu.canDismiss = canDismiss
+        if (!contextMenu.hasEntries) {
+            return
+        }
+        contextMenu.popup(row, position)
     }
 
     ColumnLayout {
