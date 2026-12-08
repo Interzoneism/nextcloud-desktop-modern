@@ -77,6 +77,13 @@ TrayPopupController::TrayPopupController(QObject *parent)
     refreshSyncState();
 }
 
+TrayPopupController::~TrayPopupController()
+{
+    // The popup window has no QObject parent and binds to this controller. It goes first, so it never
+    // re-evaluates its bindings against a deleted controller or outlives the application at shutdown.
+    delete _window.data();
+}
+
 User *TrayPopupController::currentUser() const
 {
     return _currentUser;

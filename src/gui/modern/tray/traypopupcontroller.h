@@ -111,6 +111,7 @@ Q_SIGNALS:
 
 private:
     explicit TrayPopupController(QObject *parent = nullptr);
+    ~TrayPopupController() override;
 
     bool ensureWindow();
     void onCurrentUserChanged();
