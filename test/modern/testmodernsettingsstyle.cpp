@@ -4,12 +4,14 @@
  */
 
 #include "folderstatusdelegate.h"
+#include "modern/theme/dialogstyle.h"
 #include "modern/theme/folderrowpainter.h"
 #include "modern/theme/settingsstyle.h"
 
 #include <QApplication>
 #include <QFileInfo>
 #include <QImage>
+#include <QMessageBox>
 #include <QPainter>
 #include <QTest>
 
@@ -80,6 +82,46 @@ private Q_SLOTS:
         const auto withoutImages = SettingsStyle::inputStyleSheet(palette, {});
         QVERIFY(withoutImages.contains(u"QCheckBox::indicator:checked"_s));
         QVERIFY(!withoutImages.contains(u"url("_s));
+    }
+
+    void dialogStyleSheetIsUnscoped()
+    {
+        const auto palette = SettingsStyle::paletteFor(QApplication::palette(), QColor(u"#0082c9"_s));
+        const auto styleSheet = DialogStyle::styleSheet(palette, SettingsStyle::controlImagesFor(palette));
+        QVERIFY(!styleSheet.contains(u"#Settings"_s));
+        QVERIFY(styleSheet.contains(u"QPushButton:default"_s));
+        QVERIFY(styleSheet.contains(u"QLineEdit:focus"_s));
+    }
+
+    void dialogStyleSkipsSettingsAndStylesOthers()
+    {
+        QDialog settings;
+        settings.setObjectName(u"Settings"_s);
+        DialogStyle::apply(&settings);
+        QVERIFY(settings.styleSheet().isEmpty());
+
+        QDialog other;
+        DialogStyle::apply(&other);
+        QVERIFY(!other.styleSheet().isEmpty());
+    }
+
+    void messageBoxGetsModernIcon()
+    {
+        QMessageBox box(QMessageBox::Warning, u"Title"_s, u"Text"_s);
+        DialogStyle::apply(&box);
+        QVERIFY(!box.iconPixmap().isNull());
+
+        // Showing the box again keeps the warning icon instead of losing it to NoIcon.
+        DialogStyle::apply(&box);
+        QVERIFY(!box.iconPixmap().isNull());
+    }
+
+    void installGivesLinksTheAccentColor()
+    {
+        DialogStyle::applyLinkColor();
+        const auto link = QApplication::palette().color(QPalette::Link);
+        QVERIFY(link != QColor(Qt::blue));
+        QCOMPARE(QApplication::palette().color(QPalette::LinkVisited), link);
     }
 
     void heightMatchesUpstreamDelegate()

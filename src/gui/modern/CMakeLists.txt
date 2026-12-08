@@ -29,6 +29,8 @@ if(NC_MODERN_UI)
         ${modern_SOURCE_DIR}/theme/folderrowpainter.cpp
         ${modern_SOURCE_DIR}/theme/modernfolderstatusdelegate.h
         ${modern_SOURCE_DIR}/theme/modernfolderstatusdelegate.cpp
+        ${modern_SOURCE_DIR}/theme/dialogstyle.h
+        ${modern_SOURCE_DIR}/theme/dialogstyle.cpp
     )
 
     if(WIN32)

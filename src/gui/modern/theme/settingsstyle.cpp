@@ -16,7 +16,6 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
-#include <QLabel>
 #include <QPainter>
 #include <QPixmap>
 #include <QPointer>
@@ -69,19 +68,6 @@ void applyIcons(QDialog *dialog)
         const auto modernIcon = icon(iconName, color, navigationIconSize, navigationGlyphSize);
         action->setIcon(modernIcon);
         button->setIcon(modernIcon);
-    }
-
-    // Rich text links (such as "Client Push" on the Advanced page) use the label's own link color,
-    // which the stylesheet resets to the system blue.
-    const auto labels = dialog->findChildren<QLabel *>();
-    for (const auto label : labels) {
-        if (label->textFormat() == Qt::PlainText || !label->text().contains(u"<a "_s) || label->palette().color(QPalette::Link) == palette.accentText) {
-            continue;
-        }
-        auto labelPalette = label->palette();
-        labelPalette.setColor(QPalette::Link, palette.accentText);
-        labelPalette.setColor(QPalette::LinkVisited, palette.accentText);
-        label->setPalette(labelPalette);
     }
 
     const auto buttons = dialog->findChildren<QAbstractButton *>();

@@ -54,6 +54,9 @@ Segoe UI Variable on Windows and the [Fluent UI System Icons](https://github.com
   boxes, radio buttons) including the Connection settings dialog. Stylesheets can only draw images from files,
   so the arrow and checkmark images are rendered in the palette colors into a temporary folder.
   Its palette mirrors `ModernStyle.qml`.
+- `theme/dialogstyle.cpp` gives every other dialog (conflicts, ignored files, SSL errors, message boxes) the same
+  buttons, inputs and tables. An application event filter applies it when a dialog is shown, so no dialog needs
+  its own hook; the Settings dialog styles itself and is skipped.
 - `theme/modernfolderstatusdelegate.cpp` draws the account folder list (rows, progress, conflict and error
   boxes, the add button) through `theme/folderrowpainter.cpp`. It keeps the upstream row heights and button
   positions, so `AccountSettings` click handling is unchanged.
