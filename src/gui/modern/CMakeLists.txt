@@ -21,6 +21,8 @@ if(NC_MODERN_UI)
         ${modern_SOURCE_DIR}/tray/traypopupcontroller.cpp
         ${modern_SOURCE_DIR}/tray/traypopupgeometry.h
         ${modern_SOURCE_DIR}/tray/traypopupgeometry.cpp
+        ${modern_SOURCE_DIR}/sync/deletionconfirmation.h
+        ${modern_SOURCE_DIR}/sync/deletionconfirmation.cpp
     )
 
     if(WIN32)

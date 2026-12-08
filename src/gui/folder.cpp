@@ -11,6 +11,9 @@
 #include "accountmanager.h"
 #include "accountstate.h"
 #include "folder.h"
+#ifdef NC_MODERN_UI
+#include "modern/sync/deletionconfirmation.h"
+#endif
 #include "folderman.h"
 #include "logger.h"
 #include "configfile.h"
@@ -1280,7 +1283,6 @@ SyncOptions Folder::initializeSyncOptions() const
     auto newFolderLimit = cfgFile.newBigFolderSizeLimit();
     opt._newBigFolderSizeLimit = newFolderLimit.first ? newFolderLimit.second * 1000LL * 1000LL : -1; // convert from MB to B
     opt._confirmExternalStorage = cfgFile.confirmExternalStorage();
-    opt._moveFilesToTrash = cfgFile.moveToTrash();
     opt._vfs = _vfs;
 
     const auto capsMaxConcurrentChunkUploads = account->capabilities().maxConcurrentChunkUploads();
@@ -1819,6 +1821,9 @@ void Folder::slotAboutToRemoveAllFiles(SyncFileItem::Direction dir, std::functio
                                         : tr("A large number of files in your local '%1' folder have been deleted.\nPlease confirm if you'd like to proceed with these deletions.\nAlternatively, you can restore all deleted files by downloading them from the server.");
     auto msgBox = new QMessageBox(QMessageBox::Warning, tr("Remove all files?"),
                                   msg.arg(shortGuiLocalPath()), QMessageBox::NoButton);
+#ifdef NC_MODERN_UI
+    Modern::DeletionConfirmation::describe(msgBox, dir, _engine->itemsToRemove());
+#endif
     msgBox->setAttribute(Qt::WA_DeleteOnClose);
     msgBox->setWindowFlags(msgBox->windowFlags() | Qt::WindowStaysOnTopHint);
     msgBox->addButton(tr("Proceed with Deletion"), QMessageBox::DestructiveRole);

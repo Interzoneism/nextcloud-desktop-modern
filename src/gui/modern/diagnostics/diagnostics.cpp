@@ -7,8 +7,10 @@
 
 #include "crashhandler.h"
 #include "crashreport.h"
+#include "localdeletion.h"
 #include "logger.h"
 #include "structuredlogsink.h"
+#include "syncactionlog.h"
 #include "systray.h"
 
 #include "config.h"
@@ -73,6 +75,8 @@ void Diagnostics::installEarly()
             sink->tryWriteRecentRecords(s_recentLogPath);
         }
     });
+    OCC::SyncActionLog::setDirectory(rootDirectory());
+    OCC::LocalDeletion::setBackupDirectory(QDir(QFileInfo(rootDirectory()).absolutePath()).filePath(u"deleted-by-sync"_s));
     qCInfo(lcDiagnostics) << "Diagnostics folder:" << rootDirectory() << "session:" << sessionId;
 }
 

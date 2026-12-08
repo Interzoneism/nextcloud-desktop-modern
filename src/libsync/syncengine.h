@@ -75,6 +75,9 @@ public:
     }
 
     [[nodiscard]] ExcludedFiles &excludedFiles() const { return *_excludedFiles; }
+
+    /** @brief Paths the current sync run is about to remove, locally or on the server. */
+    [[nodiscard]] QStringList itemsToRemove() const;
     [[nodiscard]] SyncFileStatusTracker &syncFileStatusTracker() const { return *_syncFileStatusTracker; }
 
     /* Returns whether another sync is needed to complete the sync */

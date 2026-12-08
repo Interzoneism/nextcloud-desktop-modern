@@ -14,6 +14,7 @@
 #include "common/syncjournaldb.h"
 #include "common/syncjournalfilerecord.h"
 #include "filesystem.h"
+#include "syncactionlog.h"
 #include <qfile.h>
 #include <qdir.h>
 #include <qdiriterator.h>
@@ -22,10 +23,13 @@
 #include <QDateTime>
 #include <qstack.h>
 #include <QCoreApplication>
+#include <QJsonObject>
 
 #include <filesystem>
 #include <ctime>
 #include <optional>
+
+using namespace Qt::StringLiterals;
 
 
 namespace OCC {
@@ -34,116 +38,185 @@ Q_LOGGING_CATEGORY(lcPropagateLocalRemove, "nextcloud.sync.propagator.localremov
 Q_LOGGING_CATEGORY(lcPropagateLocalMkdir, "nextcloud.sync.propagator.localmkdir", QtInfoMsg)
 Q_LOGGING_CATEGORY(lcPropagateLocalRename, "nextcloud.sync.propagator.localrename", QtInfoMsg)
 
-namespace {
-
-std::optional<QString> journalRelativePath(const QString &syncRoot, const QString &filesystemPath)
-{
-    const auto normalizedRoot = QDir::cleanPath(QDir::fromNativeSeparators(syncRoot));
-    const auto normalizedPath = QDir::cleanPath(QDir::fromNativeSeparators(filesystemPath));
-    if (normalizedRoot.isEmpty() || normalizedPath.isEmpty()) {
-        return std::nullopt;
-    }
-
-    auto relativePath = QDir::fromNativeSeparators(QDir{normalizedRoot}.relativeFilePath(normalizedPath));
-    relativePath = QDir::cleanPath(relativePath);
-    if (relativePath == QLatin1Char('.')) {
-        relativePath.clear();
-    }
-    if (QDir::isAbsolutePath(relativePath) || relativePath == QStringLiteral("..")
-        || relativePath.startsWith(QStringLiteral("../"))) {
-        return std::nullopt;
-    }
-    return relativePath;
-}
-
-} // namespace
 
 QByteArray localFileIdFromFullId(const QByteArray &id)
 {
     return id.left(8);
 }
 
-/**
- * The code will update the database in case of error.
- * If everything goes well (no error, returns true), the caller is responsible for removing the entries
- * in the database.  But in case of error, we need to remove the entries from the database of the files
- * that were deleted.
- *
- * \a path is relative to propagator()->_localDir + _item->_file and should start with a slash
- */
-bool PropagateLocalRemove::removeRecursively(const QString &path)
+QString PropagateLocalRemove::syncFolderName() const
 {
-    QString absolute = propagator()->fullLocalPath(_item->_file + path);
-    QList<QPair<QString, bool>> deleted;
-    QString conversionError;
-    const auto fileInfo = QFileInfo{absolute};
-    const auto parentFolderPath = fileInfo.dir().absolutePath();
-    const auto parentPermissionsHandler = FileSystem::FilePermissionsRestore{parentFolderPath, FileSystem::FolderPermissions::ReadWrite};
+    return QDir(propagator()->localPath()).dirName();
+}
 
-    qCInfo(lcPropagateLocalRemove()) << "delete" << absolute;
+void PropagateLocalRemove::logAction(const QString &path, const LocalDeletion::Result &result, const QString &outcome) const
+{
+    auto details = QJsonObject{
+        {u"reason"_s, _item->_discoveryResult},
+        {u"outcome"_s, outcome},
+    };
+    switch (result.method) {
+    case LocalDeletion::Method::RecycleBin:
+        details.insert(u"method"_s, u"recycle-bin"_s);
+        break;
+    case LocalDeletion::Method::Backup:
+        details.insert(u"method"_s, u"backup"_s);
+        break;
+    case LocalDeletion::Method::Removed:
+        details.insert(u"method"_s, u"removed-no-local-data"_s);
+        break;
+    case LocalDeletion::Method::Failed:
+        break;
+    }
+    if (!result.location.isEmpty()) {
+        details.insert(u"location"_s, QDir::toNativeSeparators(result.location));
+    }
+    if (!result.error.isEmpty()) {
+        details.insert(u"error"_s, result.error);
+    }
+    SyncActionLog::record(u"local-delete"_s, propagator()->localPath(), path, details);
+}
 
-    Q_EMIT propagator()->touchedFile(absolute);
+LocalDeletion::Result PropagateLocalRemove::removeItem(const QString &relativePath)
+{
+    const auto absolutePath = propagator()->fullLocalPath(relativePath);
+    Q_EMIT propagator()->touchedFile(absolutePath);
+    const auto &vfs = propagator()->syncOptions()._vfs;
+    if (vfs && !FileSystem::isDir(absolutePath) && vfs->isDehydratedPlaceholder(absolutePath)) {
+        return LocalDeletion::removeWithoutData(absolutePath);
+    }
+    return LocalDeletion::preserve(absolutePath, syncFolderName(), relativePath);
+}
 
-    // FileSystem::removeRecursively() reports deleted items as absolute filesystem paths using
-    // the host's native separators. Convert them before storing them for journal cleanup, which
-    // uses normalized paths relative to the sync folder.
-    const auto success = FileSystem::removeRecursively(absolute,
-                                                       [&deleted, &conversionError, root = propagator()->localPath()](const QString &path, bool isDir) {
-                                                           // by prepending, a folder deletion may be followed by content deletions
-                                                           const auto relativePath = journalRelativePath(root, path);
-                                                           if (!relativePath) {
-                                                               conversionError = QStringLiteral("Filesystem path is outside the sync root");
-                                                               return;
-                                                           }
-                                                           deleted.prepend(qMakePair(*relativePath, isDir));
-                                                       },
-                                                       nullptr,
-                                                       nullptr,
-                                                       [this] (const QString &itemPath, QString *removeError) -> bool {
-                                                           auto result = false;
+bool PropagateLocalRemove::isDisposable(const QString &relativePath, const bool isDirectory) const
+{
+    const auto &vfs = propagator()->syncOptions()._vfs;
+    if (!isDirectory && vfs && vfs->isDehydratedPlaceholder(propagator()->fullLocalPath(relativePath))) {
+        return true;
+    }
+    return propagator()->isDisposableLocalItem(relativePath, isDirectory);
+}
 
-                                                           if (_deleteToClientTrashBin.contains(itemPath)) {
-                                                               result = FileSystem::moveToTrash(itemPath, removeError);
-                                                               if (!result) {
-                                                                   result = FileSystem::remove(itemPath, removeError);
-                                                               }
-                                                           } else {
-                                                               result = FileSystem::remove(itemPath, removeError);
-                                                           }
+void PropagateLocalRemove::removeFile(const QString &filename)
+{
+    const auto &vfs = propagator()->syncOptions()._vfs;
+    if (vfs && vfs->isDehydratedPlaceholder(filename)) {
+        const auto result = LocalDeletion::removeWithoutData(filename);
+        logAction(_item->_file, result, result.succeeded() ? u"removed"_s : u"kept-error"_s);
+        if (!result.succeeded()) {
+            //: %1 is the file's path in the sync folder, %2 the reason, e.g. "Access is denied"
+            done(SyncFileItem::NormalError, tr("Could not remove the online-only file %1: %2").arg(_item->_file, result.error), ErrorCategory::GenericError);
+            return;
+        }
+        finishRemoval();
+        return;
+    }
 
-                                                           return result;
-                                                       });
+    SyncJournalFileRecord record;
+    if (!propagator()->_journal->getFileRecord(_item->_originalFile, &record)) {
+        //: %1 is the file's path in the sync folder
+        done(SyncFileItem::NormalError, tr("Could not read the sync journal for %1").arg(_item->_originalFile), ErrorCategory::GenericError);
+        return;
+    }
+    if (record.isValid() && !LocalDeletion::matchesRecord(filename, record)) {
+        // Keeping the record lets the next sync see a local change and upload the file again.
+        qCWarning(lcPropagateLocalRemove) << "Not removing" << _item->_file << "- it changed on this computer after the last sync";
+        logAction(_item->_file, {}, u"kept-changed-locally"_s);
+        propagator()->_anotherSyncNeeded = true;
+        done(SyncFileItem::Restoration,
+             tr("Kept because it changed on this computer after it was deleted on the server. It will be uploaded again."),
+             ErrorCategory::NoError);
+        return;
+    }
 
-    if (!success) {
-        // We need to delete the entries from the database now from the deleted vector.
-        // Do it while avoiding redundant delete calls to the journal.
-        QString deletedDir;
-        for (const auto &it : deleted) {
-            if (isPathInsideDeletedDir(it.first, deletedDir)) {
-                continue;
+    const auto result = removeItem(_item->_file);
+    logAction(_item->_file, result, result.succeeded() ? u"removed"_s : u"kept-error"_s);
+    if (!result.succeeded()) {
+        done(SyncFileItem::NormalError,
+             //: %1 is the reason, e.g. "Access is denied"
+             tr("Could not move the file to the Recycle Bin, so it was kept: %1").arg(result.error),
+             ErrorCategory::GenericError);
+        return;
+    }
+    finishRemoval();
+}
+
+void PropagateLocalRemove::removeFolder()
+{
+    const auto plan = LocalDeletion::planFolderRemoval(
+        propagator()->localPath(),
+        _item->_file,
+        [this](const QString &relativePath) -> std::optional<SyncJournalFileRecord> {
+            SyncJournalFileRecord record;
+            if (!propagator()->_journal->getFileRecord(relativePath, &record)) {
+                return std::nullopt;
             }
-            if (propagator()->_journal->deleteFileRecord(it.first, it.second)) {
-                if (it.second) {
-                    deletedDir = it.first;
-                }
-            } else {
-                qCWarning(lcPropagateLocalRemove) << "Failed to delete file record from local DB" << it.first;
-            }
+            return record;
+        },
+        [this](const QString &relativePath, const bool isDirectory) {
+            return isDisposable(relativePath, isDirectory);
+        });
+
+    auto failures = QStringList{};
+    for (const auto &relativePath : plan.removable) {
+        const auto result = removeItem(relativePath);
+        logAction(relativePath, result, result.succeeded() ? u"removed"_s : u"kept-error"_s);
+        if (!result.succeeded()) {
+            failures.append(u"%1: %2"_s.arg(relativePath, result.error));
+            continue;
+        }
+        if (relativePath != _item->_file && !propagator()->_journal->deleteFileRecord(relativePath, true)) {
+            qCWarning(lcPropagateLocalRemove) << "Could not delete the journal record of" << relativePath;
         }
     }
-    if (!conversionError.isEmpty()) {
-        qCWarning(lcPropagateLocalRemove) << "Failed to convert a deleted filesystem path to a journal path:" << conversionError;
-        return false;
+
+    if (!failures.isEmpty()) {
+        done(SyncFileItem::NormalError,
+             //: %1 is a list of items with the reason each one could not be moved
+             tr("Some items could not be moved to the Recycle Bin and were kept: %1").arg(failures.join(u"; "_s)),
+             ErrorCategory::GenericError);
+        return;
     }
-    return success;
+
+    if (plan.removesEverything()) {
+        finishRemoval();
+        return;
+    }
+
+    for (const auto &kept : plan.keep) {
+        logAction(kept, {}, u"kept-not-synced"_s);
+    }
+    // Forgetting the folders makes the next sync see them as new local folders and upload them with their contents.
+    for (const auto &folder : plan.keptFolders) {
+        if (!propagator()->_journal->deleteFileRecord(folder, false)) {
+            qCWarning(lcPropagateLocalRemove) << "Could not delete the journal record of" << folder;
+        }
+    }
+    propagator()->_journal->commit(u"Local remove, kept unsynced items"_s);
+    propagator()->_anotherSyncNeeded = true;
+    qCWarning(lcPropagateLocalRemove) << "Kept" << _item->_file << "because it holds items that were never uploaded or that changed:" << plan.keep;
+    done(SyncFileItem::Restoration,
+         //: %n is the number of files kept
+         tr("Kept because it contains %n file(s) that were not uploaded yet. The folder will be uploaded again.", "", plan.keep.size()),
+         ErrorCategory::NoError);
+}
+
+void PropagateLocalRemove::finishRemoval()
+{
+    propagator()->reportProgress(*_item, 0);
+    if (!propagator()->_journal->deleteFileRecord(_item->_originalFile, _item->isDirectory())) {
+        qCWarning(lcPropagateLocalRemove()) << "could not delete file from local DB" << _item->_originalFile;
+        done(SyncFileItem::NormalError, tr("Could not delete file record %1 from local DB").arg(_item->_originalFile), ErrorCategory::GenericError);
+        return;
+    }
+    propagator()->_journal->commit("Local remove");
+    done(SyncFileItem::Success, {}, ErrorCategory::NoError);
 }
 
 void PropagateLocalRemove::start()
 {
     qCInfo(lcPropagateLocalRemove) << "Start propagate local remove job";
     qCInfo(lcPermanentLog) << "delete" << _item->_file << _item->_discoveryResult;
-
-    _moveToTrash = propagator()->syncOptions()._moveFilesToTrash || _item->_wantsSpecificActions == SyncFileItem::SynchronizationOptions::MoveToClientTrashBin;
 
     if (propagator()->_abortRequested) {
         return;
@@ -167,79 +240,13 @@ void PropagateLocalRemove::start()
         return;
     }
 
-    QString removeError;
-    auto moveToTrashIsFeasible = true;
-    if (propagator()->syncOptions()._vfs->mode() != OCC::Vfs::WindowsCfApi) {
-        moveToTrashIsFeasible = false;
-    }
-    auto fileInfo = QFileInfo{filename};
-    if (fileInfo.isDir()) {
-        try {
-            if (FileSystem::isFolderReadOnly(fileInfo.filesystemAbsolutePath())) {
-                moveToTrashIsFeasible = false;
-            }
-        }
-        catch (const std::filesystem::filesystem_error &e)
-        {
-            qCWarning(lcPropagateLocalRemove) << "exception when checking parent folder read only status" << e.what() << e.path1().c_str() << e.path2().c_str();
-        }
-        catch (const std::system_error &e)
-        {
-            qCWarning(lcPropagateLocalRemove) << "exception when checking parent folder read only status" << e.what();
-        }
-        catch (...)
-        {
-            qCWarning(lcPropagateLocalRemove) << "exception when checking parent folder read only status";
-        }
+    if (!FileSystem::fileExists(filename)) {
+        finishRemoval();
+    } else if (FileSystem::isDir(filename) && !FileSystem::isSymLink(filename)) {
+        removeFolder();
     } else {
-        if (!FileSystem::isWritable(filename, fileInfo)) {
-            moveToTrashIsFeasible = false;
-        }
+        removeFile(filename);
     }
-    auto removedByTrash = false;
-    if (_moveToTrash && moveToTrashIsFeasible) {
-        if (FileSystem::fileExists(filename, fileInfo)) {
-            const auto parentFolderPath = fileInfo.dir().absolutePath();
-            const auto parentPermissionsHandler = FileSystem::FilePermissionsRestore{parentFolderPath, FileSystem::FolderPermissions::ReadWrite};
-
-            removedByTrash = FileSystem::moveToTrash(filename, &removeError);
-            if (!removedByTrash) {
-                qCWarning(lcPropagateLocalRemove()) << "move to trash failed" << filename << removeError;
-                // The trash operation may have removed the item despite reporting failure.
-                fileInfo.refresh();
-            }
-        } else {
-            qCWarning(lcPropagateLocalRemove()) << "move to trash failed" << filename << "was already deleted";
-            removedByTrash = true;
-        }
-    }
-    if (!removedByTrash) {
-        if (_item->isDirectory()) {
-            if (FileSystem::fileExists(filename, fileInfo) && !removeRecursively(QString())) {
-                done(SyncFileItem::NormalError, tr("Temporary error when removing local item removed from server."), ErrorCategory::GenericError);
-                return;
-            }
-        } else {
-            if (FileSystem::fileExists(filename, fileInfo)) {
-                const auto parentFolderPath = fileInfo.dir().absolutePath();
-                const auto parentPermissionsHandler = FileSystem::FilePermissionsRestore{parentFolderPath, FileSystem::FolderPermissions::ReadWrite};
-
-                if (!FileSystem::remove(filename, &removeError)) {
-                    qCWarning(lcPropagateLocalRemove()) << "remove failed" << filename << removeError;
-                    done(SyncFileItem::NormalError, tr("Temporary error when removing local item removed from server."), ErrorCategory::GenericError);
-                    return;
-                }
-            }
-        }
-    }
-    propagator()->reportProgress(*_item, 0);
-    if (!propagator()->_journal->deleteFileRecord(_item->_originalFile, _item->isDirectory())) {
-        qCWarning(lcPropagateLocalRemove()) << "could not delete file from local DB" << _item->_originalFile;
-        done(SyncFileItem::NormalError, tr("Could not delete file record %1 from local DB").arg(_item->_originalFile), ErrorCategory::GenericError);
-        return;
-    }
-    propagator()->_journal->commit("Local remove");
-    done(SyncFileItem::Success, {}, ErrorCategory::NoError);
 }
 
 void PropagateLocalMkdir::start()
@@ -271,11 +278,15 @@ void PropagateLocalMkdir::startLocalMkdir()
     // we need to delete the file first.
     if (FileSystem::fileExists(newDirStr) && FileSystem::isFile(newDirStr)) {
         if (_deleteExistingFile) {
-            QString removeError;
-            if (!FileSystem::remove(newDirStr, &removeError)) {
+            const auto result = LocalDeletion::preserve(newDirStr, QDir(propagator()->localPath()).dirName(), _item->_file);
+            SyncActionLog::record(u"local-replace-file-with-folder"_s,
+                                  propagator()->localPath(),
+                                  _item->_file,
+                                  {{u"location"_s, QDir::toNativeSeparators(result.location)}, {u"error"_s, result.error}});
+            if (!result.succeeded()) {
                 done(SyncFileItem::NormalError,
                     tr("could not delete file %1, error: %2")
-                        .arg(newDirStr, removeError), ErrorCategory::GenericError);
+                        .arg(newDirStr, result.error), ErrorCategory::GenericError);
                 return;
             }
         } else if (_item->_instruction == CSYNC_INSTRUCTION_CONFLICT) {

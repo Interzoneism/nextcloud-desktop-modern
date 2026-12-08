@@ -263,9 +263,7 @@ private Q_SLOTS:
 
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
 
-        auto syncOptions = fakeFolder.syncEngine().syncOptions();
-        syncOptions._moveFilesToTrash = moveToTrashEnabled;
-        fakeFolder.syncEngine().setSyncOptions(syncOptions);
+        LocalDeletion::setRecycleBinEnabled(moveToTrashEnabled);
 
         ItemCompletedSpy completeSpy(fakeFolder);
         fakeFolder.remoteModifier().remove("A/a1");
@@ -1592,9 +1590,7 @@ private Q_SLOTS:
 
         FakeFolder fakeFolder{FileInfo{}};
 
-        auto syncOptions = fakeFolder.syncEngine().syncOptions();
-        syncOptions._moveFilesToTrash = moveToTrashEnabled;
-        fakeFolder.syncEngine().setSyncOptions(syncOptions);
+        LocalDeletion::setRecycleBinEnabled(moveToTrashEnabled);
 
         fakeFolder.remoteModifier().mkdir("A");
         fakeFolder.remoteModifier().mkdir("toDelete");
@@ -1900,9 +1896,7 @@ private Q_SLOTS:
 
         FakeFolder fakeFolder{FileInfo{}};
 
-        auto syncOptions = fakeFolder.syncEngine().syncOptions();
-        syncOptions._moveFilesToTrash = moveToTrashEnabled;
-        fakeFolder.syncEngine().setSyncOptions(syncOptions);
+        LocalDeletion::setRecycleBinEnabled(moveToTrashEnabled);
 
         fakeFolder.remoteModifier().insert("otherFile.txt");
         fakeFolder.remoteModifier().insert(testLowerCaseFile);
@@ -2477,7 +2471,7 @@ private Q_SLOTS:
         syncAndExpectNoTouchedFiles();
     }
 
-    void testSyncFolderNewDeleteConflictExpectDeletion()
+    void testSyncFolderNewDeleteConflictKeepsNewLocalFiles()
     {
         FakeFolder fakeFolder{FileInfo{}};
         fakeFolder.remoteModifier().mkdir("directory");
@@ -2498,8 +2492,13 @@ private Q_SLOTS:
         fakeFolder.localModifier().insert("directory/subdir/fileTxt4.txt");
 
         QVERIFY(fakeFolder.syncOnce());
-        const auto directoryItem = fakeFolder.remoteModifier().find("directory");
-        QCOMPARE(directoryItem, nullptr);
+        // Files never uploaded are kept and restore their folders on the server.
+        QVERIFY(fakeFolder.remoteModifier().find("directory/file4"));
+        QVERIFY(fakeFolder.remoteModifier().find("directory/subdir/fileTxt4.txt"));
+        QVERIFY(fakeFolder.remoteModifier().find("directory/subFolder"));
+        QCOMPARE(fakeFolder.remoteModifier().find("directory/file1"), nullptr);
+        QCOMPARE(fakeFolder.currentLocalState().find("directory/file1"), nullptr);
+        QCOMPARE(fakeFolder.currentLocalState().find("directory/subdir/fileTxt1.txt"), nullptr);
     }
 
     void testUploadWhileFileIsChanging()

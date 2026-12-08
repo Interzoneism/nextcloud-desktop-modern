@@ -120,9 +120,7 @@ private Q_SLOTS:
             QVERIFY(record.isValid());
         }
 
-        auto syncOptions = fakeFolder.syncEngine().syncOptions();
-        syncOptions._moveFilesToTrash = true;
-        fakeFolder.syncEngine().setSyncOptions(syncOptions);
+        LocalDeletion::setRecycleBinEnabled(true);
 
         auto dataHome = QTemporaryDir{};
         QVERIFY(dataHome.isValid());
@@ -160,6 +158,8 @@ private Q_SLOTS:
 
         const auto trashedPath = dataHome.filePath(u"Trash/files/"_s + QFileInfo{relativePath}.fileName());
         QCOMPARE(QFileInfo::exists(trashedPath), trashAvailable);
+        // Without a trash, the item is kept in the backup folder instead of being deleted.
+        QCOMPARE(QFileInfo::exists(fakeFolder.backupPathOf(relativePath)), !trashAvailable);
     }
 #endif
 };

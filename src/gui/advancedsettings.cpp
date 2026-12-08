@@ -489,6 +489,14 @@ void AdvancedSettings::updateMoveFilesToTrashVfsWarningIcon()
 
 void AdvancedSettings::updateMoveFilesToTrashVfsWarningVisibility()
 {
+#ifdef NC_MODERN_UI
+    // Sync always moves removed files to the Recycle Bin, so the setting is not offered.
+    _ui->moveFilesToTrashSeparator->hide();
+    _ui->moveFilesToTrashLabel->hide();
+    _ui->moveFilesToTrashCheckBox->hide();
+    _ui->moveFilesToTrashVfsWarningBanner->hide();
+    return;
+#endif
     const auto usesAffectedVfsMode = [](const auto *folder) {
         if (!folder->virtualFilesEnabled()) {
             return false;

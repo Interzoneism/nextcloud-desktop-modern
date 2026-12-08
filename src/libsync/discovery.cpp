@@ -1484,7 +1484,8 @@ void ProcessDirectoryJob::processFileAnalyzeLocalInfo(
                     item->_instruction = CSYNC_INSTRUCTION_IGNORE;
                 }
             }
-        } else if (!typeChange && ((dbEntry._modtime == localEntry.modtime && dbEntry._fileSize == localEntry.size) || localEntry.isDirectory)) {
+        } else if (!typeChange && ((dbEntry._modtime == localEntry.modtime && dbEntry._fileSize == localEntry.size) || localEntry.isDirectory)
+                   && !(noServerEntry && isReplacedLocalFile(dbEntry, localEntry))) {
             // Local file unchanged.
             if (noServerEntry) {
 #if !defined QT_NO_DEBUG
@@ -1621,10 +1622,8 @@ void ProcessDirectoryJob::processFileAnalyzeLocalInfo(
         return;
     }
 
-    if (checkNewDeleteConflict(item)) {
-        return;
-    }
-
+    // A new local item inside a folder that the server removed stays and is uploaded:
+    // OwncloudPropagator::adjustDeletedFoldersWithNewChildren() then restores the folder.
     // New local file or rename
     item->_instruction = CSYNC_INSTRUCTION_NEW;
     item->_direction = SyncFileItem::Up;
@@ -2164,7 +2163,9 @@ void ProcessDirectoryJob::processBlacklisted(const PathTuple &path, const OCC::L
     item->_originalFile = path._original;
     item->_inode = localEntry.inode;
     item->_isSelectiveSync = true;
-    if (dbEntry.isValid() && ((dbEntry._modtime == localEntry.modtime && dbEntry._fileSize == localEntry.size) || (localEntry.isDirectory && dbEntry.isDirectory()))) {
+    if (dbEntry.isValid()
+        && ((dbEntry._modtime == localEntry.modtime && dbEntry._fileSize == localEntry.size && !isReplacedLocalFile(dbEntry, localEntry))
+            || (localEntry.isDirectory && dbEntry.isDirectory()))) {
         item->_instruction = CSYNC_INSTRUCTION_REMOVE;
         item->_direction = SyncFileItem::Down;
     } else {
@@ -2713,13 +2714,17 @@ bool ProcessDirectoryJob::maybeRenameForWindowsCompatibility(const QString &abso
     return result;
 }
 
+bool ProcessDirectoryJob::isReplacedLocalFile(const SyncJournalFileRecord &dbEntry, const LocalInfo &localEntry)
+{
+    return !localEntry.isDirectory && !localEntry.isVirtualFile && dbEntry._inode != 0 && localEntry.inode != 0 && dbEntry._inode != localEntry.inode;
+}
+
 bool ProcessDirectoryJob::checkNewDeleteConflict(const SyncFileItemPtr &item) const
 {
     if (_discoveryData->recursiveCheckForDeletedParents(item->_file)) {
-        qCWarning(lcDisco) << "Removing local file inside a remotely deleted folder" << item->_file;
+        qCWarning(lcDisco) << "Skipping new server item inside a deleted folder" << item->_file;
         item->_instruction = CSYNC_INSTRUCTION_REMOVE;
         item->_direction = SyncFileItem::Down;
-        item->_wantsSpecificActions = SyncFileItem::SynchronizationOptions::MoveToClientTrashBin;
         Q_EMIT _discoveryData->itemDiscovered(item);
         return true;
     }

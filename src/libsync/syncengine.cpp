@@ -23,6 +23,7 @@
 #include "common/vfs.h"
 #include "clientsideencryption.h"
 #include "clientsideencryptionjobs.h"
+#include "syncactionlog.h"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -50,6 +51,8 @@
 #include <QFileInfo>
 #include <QStorageInfo>
 #include <qtextcodec.h>
+
+using namespace Qt::StringLiterals;
 
 namespace OCC {
 
@@ -848,6 +851,9 @@ void SyncEngine::slotDiscoveryFinished()
         _restartedSyncAfterDiscovery = false;
     }
 
+    // Before counting deletions: folders that hold local changes are uploaded again, not removed.
+    OwncloudPropagator::adjustDeletedFoldersWithNewChildren(_syncItems);
+
     if (handleMassDeletion()) {
         return;
     }
@@ -1096,6 +1102,9 @@ void SyncEngine::finishSync()
     _propagator = QSharedPointer<OwncloudPropagator>(
         new OwncloudPropagator(_account, _localPath, _remotePath, _journal, _bulkUploadBlackList));
     _propagator->setSyncOptions(_syncOptions);
+    _propagator->setDisposableLocalItemCheck([excludedFiles = _excludedFiles.data()](const QString &relativePath, const bool isDirectory) {
+        return excludedFiles->traversalPatternMatch(relativePath, isDirectory ? ItemTypeDirectory : ItemTypeFile) == CSYNC_FILE_EXCLUDE_AND_REMOVE;
+    });
     connect(_propagator.data(), &OwncloudPropagator::itemCompleted,
             this, &SyncEngine::slotItemCompleted);
     connect(_propagator.data(), &OwncloudPropagator::progress,
@@ -1189,12 +1198,27 @@ bool SyncEngine::handleMassDeletion()
             }
         }
 
+        SyncActionLog::record(u"deletion-confirmation-requested"_s,
+                              _localPath,
+                              {},
+                              {{u"files"_s, deletionCounter}, {u"direction"_s, side >= 0 ? u"down"_s : u"up"_s}, {u"allFiles"_s, allFilesDeleted}});
         promptUserBeforePropagation([this, side](auto &&callback){
             Q_EMIT aboutToRemoveAllFiles(side >= 0 ? SyncFileItem::Down : SyncFileItem::Up, callback);
         });
         return true;
     }
     return false;
+}
+
+QStringList SyncEngine::itemsToRemove() const
+{
+    auto paths = QStringList{};
+    for (const auto &item : std::as_const(_syncItems)) {
+        if (item->_instruction == CSYNC_INSTRUCTION_REMOVE) {
+            paths.append(item->_file);
+        }
+    }
+    return paths;
 }
 
 void SyncEngine::handleRemnantReadOnlyFolders()
@@ -1239,6 +1263,7 @@ void SyncEngine::promptUserBeforePropagation(T &&lambda)
         }
         guard->deleteLater();
 
+        SyncActionLog::record(u"deletion-confirmation-answered"_s, _localPath, {}, {{u"answer"_s, cancel ? u"keep"_s : u"delete"_s}});
         cancelSyncOrContinue(cancel);
     };
 

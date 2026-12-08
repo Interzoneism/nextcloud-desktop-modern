@@ -13,6 +13,8 @@
 #include "common/utility.h"
 #include "gui/sharepermissions.h"
 #include "httplogger.h"
+#include "syncactionlog.h"
+#include "configfile.h"
 
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -1296,6 +1298,12 @@ FakeFolder::FakeFolder(const FileInfo &fileTemplate, const OCC::Optional<FileInf
     OCC::SyncEngine::minimumFileAgeForUpload = std::chrono::milliseconds(0);
     OCC::Logger::instance()->setLogFile(QStringLiteral("-"));
     OCC::Logger::instance()->addLogRule({ QStringLiteral("sync.httplogger=true") });
+    // Never touch the real Recycle Bin or the user's data folders from tests.
+    OCC::LocalDeletion::setRecycleBinEnabled(false);
+    OCC::LocalDeletion::setBackupDirectory(QDir(_backupDir.path()).filePath(QStringLiteral("backup")));
+    OCC::SyncActionLog::setDirectory(QDir(_backupDir.path()).filePath(QStringLiteral("sync-actions")));
+    // Tests that need the deletion prompt turn it on themselves.
+    OCC::ConfigFile().setPromptDeleteFiles(false);
 
     QDir rootDir { _tempDirLocalPath };
     qDebug() << "FakeFolder operating on" << rootDir;
@@ -1457,6 +1465,12 @@ FileInfo FakeFolder::currentLocalState()
     fromDisk(rootDir, rootTemplate);
     rootTemplate.fixupParentPathRecursively();
     return rootTemplate;
+}
+
+QString FakeFolder::backupPathOf(const QString &relativePath) const
+{
+    return QDir(OCC::LocalDeletion::backupDirectory())
+        .filePath(QDate::currentDate().toString(Qt::ISODate) + QLatin1Char('/') + QDir(localPath()).dirName() + QLatin1Char('/') + relativePath);
 }
 
 QString FakeFolder::localPath() const
