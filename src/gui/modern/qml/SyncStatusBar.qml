@@ -13,11 +13,18 @@ import "."
 Rectangle {
     id: root
 
-    required property var controller
+    // SyncStatusSummary of the account
+    property var syncStatus: null
+    property var user: null
+    // TrayPopupController.syncState value
+    property string syncState: "ok"
+    property bool canPauseSync: false
+    property bool canResumeSync: false
 
-    readonly property var syncStatus: controller.syncStatus
-    readonly property var user: controller.currentUser
-    readonly property string syncState: controller.syncState
+    signal reconnectRequested()
+    signal pauseRequested()
+    signal resumeRequested()
+
     readonly property color stateColor: ModernStyle.syncStateColor(syncState)
 
     implicitHeight: content.implicitHeight + 2 * ModernStyle.space3
@@ -56,14 +63,14 @@ Rectangle {
                 ModernLabel {
                     objectName: "modernPopupSyncStatus"
                     Layout.fillWidth: true
-                    text: root.syncStatus.syncStatusString
+                    text: root.syncStatus ? root.syncStatus.syncStatusString : ""
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
 
                 ModernLabel {
                     Layout.fillWidth: true
-                    text: root.syncStatus.syncStatusDetailString
+                    text: root.syncStatus ? root.syncStatus.syncStatusDetailString : ""
                     color: ModernStyle.textSecondary
                     font.pixelSize: ModernStyle.captionSize
                     elide: Text.ElideRight
@@ -76,33 +83,33 @@ Rectangle {
                 iconName: "plug-disconnected"
                 toolTipText: qsTr("Log in")
                 visible: root.user !== null && !root.user.isConnected
-                onClicked: root.controller.reconnect()
+                onClicked: root.reconnectRequested()
             }
 
             PopupIconButton {
                 objectName: "modernPopupPauseButton"
                 iconName: "pause"
                 toolTipText: qsTr("Pause sync")
-                visible: root.controller.canPauseSync
-                onClicked: root.controller.setSyncPaused(true)
+                visible: root.canPauseSync
+                onClicked: root.pauseRequested()
             }
 
             PopupIconButton {
                 objectName: "modernPopupResumeButton"
                 iconName: "play"
                 toolTipText: qsTr("Resume sync")
-                visible: root.controller.canResumeSync
-                onClicked: root.controller.setSyncPaused(false)
+                visible: root.canResumeSync
+                onClicked: root.resumeRequested()
             }
         }
 
         ProgressBar {
             Layout.fillWidth: true
             Layout.preferredHeight: ModernStyle.progressBarHeight
-            visible: root.syncStatus.syncing
+            visible: root.syncStatus ? root.syncStatus.syncing : false
             from: 0
             to: 1
-            value: root.syncStatus.syncProgress
+            value: root.syncStatus ? root.syncStatus.syncProgress : 0
 
             background: Rectangle {
                 radius: height / 2
@@ -111,7 +118,7 @@ Rectangle {
 
             contentItem: Item {
                 Rectangle {
-                    width: parent.width * root.syncStatus.syncProgress
+                    width: parent.width * (root.syncStatus ? root.syncStatus.syncProgress : 0)
                     height: parent.height
                     radius: height / 2
                     color: ModernStyle.accent

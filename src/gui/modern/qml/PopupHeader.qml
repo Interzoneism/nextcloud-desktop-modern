@@ -19,81 +19,16 @@ RowLayout {
 
     spacing: ModernStyle.space3
 
-    Item {
-        id: avatar
-        objectName: "modernPopupAvatar"
-        Layout.preferredWidth: ModernStyle.avatarSize
-        Layout.preferredHeight: ModernStyle.avatarSize
-
-        readonly property string displayName: root.user ? root.user.name : root.controller.appName
-
-        Accessible.role: Accessible.Graphic
-        Accessible.name: displayName
-
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: ModernStyle.accentSoft
-
-            ModernLabel {
-                anchors.centerIn: parent
-                text: root.initials(avatar.displayName)
-                color: ModernStyle.accentText
-                font.pixelSize: ModernStyle.titleSize
-                font.weight: Font.DemiBold
-                visible: avatarImage.status !== Image.Ready
-            }
-
-            Image {
-                id: avatarImage
-                anchors.fill: parent
-                source: root.user ? root.user.avatar : ""
-                sourceSize.width: ModernStyle.avatarSize
-                sourceSize.height: ModernStyle.avatarSize
-                fillMode: Image.PreserveAspectCrop
-                visible: status === Image.Ready
-            }
-        }
-
-        StatusDot {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.rightMargin: -2
-            anchors.bottomMargin: -2
-            state: root.controller.syncState
-            visible: root.user !== null
-        }
-
-        HoverHandler {
-            id: avatarHover
-        }
-
-        ToolTip.visible: avatarHover.hovered
-        ToolTip.text: displayName
-        ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
-    }
-
-    ColumnLayout {
+    AccountIdentity {
         Layout.fillWidth: true
-        spacing: ModernStyle.space1
-
-        ServerLogo {
-            objectName: "modernPopupServerLogo"
-            Layout.maximumWidth: parent.width
-            source: root.controller.serverLogo
-            brandColor: root.controller.brandColor
-            drawnOnBrandColor: root.controller.hasServerLogo
-            fallbackText: root.user ? root.user.name : root.controller.appName
-        }
-
-        ModernLabel {
-            objectName: "modernPopupServerAddress"
-            Layout.fillWidth: true
-            text: root.user ? root.user.server : qsTr("No account configured")
-            color: ModernStyle.textSecondary
-            font.pixelSize: ModernStyle.smallSize
-            elide: Text.ElideRight
-        }
+        displayName: root.user ? root.user.name : root.controller.appName
+        avatarSource: root.user ? root.user.avatar : ""
+        server: root.user ? root.user.server : qsTr("No account configured")
+        logo: root.controller.serverLogo
+        hasServerLogo: root.controller.hasServerLogo
+        brandColor: root.controller.brandColor
+        syncState: root.controller.syncState
+        showSyncState: root.user !== null
     }
 
     RowLayout {
@@ -163,16 +98,5 @@ RowLayout {
                 }
             }
         }
-    }
-
-    // Up to two initials from a display name, shown until the avatar image has loaded.
-    function initials(name) {
-        const words = (name ?? "").trim().split(/\s+/).filter(word => word !== "")
-        if (words.length === 0) {
-            return ""
-        }
-        const first = words[0].charAt(0)
-        const last = words.length > 1 ? words[words.length - 1].charAt(0) : ""
-        return (first + last).toUpperCase()
     }
 }

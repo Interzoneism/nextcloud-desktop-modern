@@ -285,7 +285,12 @@ void Systray::showActivitiesWindow(int userIndex)
         return;
     }
 
+#ifdef NC_MODERN_UI
+    Modern::TrayPopupController::prepareQmlEngine(trayEngine());
+    QQmlComponent activitiesWindowComponent(trayEngine(), QStringLiteral("qrc:/qml/src/gui/modern/qml/ActivitiesWindow.qml"));
+#else
     QQmlComponent activitiesWindowComponent(trayEngine(), QStringLiteral("qrc:/qml/src/gui/activity/qml/ActivitiesWindow.qml"));
+#endif
 
     if (activitiesWindowComponent.isError()) {
         qCWarning(lcSystray) << activitiesWindowComponent.errorString();
@@ -295,6 +300,9 @@ void Systray::showActivitiesWindow(int userIndex)
 
     auto *const syncStatusModel = new SyncStatusSummary(this);
     syncStatusModel->loadForAccount(accountState);
+#ifdef NC_MODERN_UI
+    auto initialProperties = QVariantMap{
+#else
     const QVariantMap initialProperties{
         {"account", QVariantMap{
                         {"avatar", user->avatarUrl()},
@@ -306,6 +314,9 @@ void Systray::showActivitiesWindow(int userIndex)
         {"activityModel", QVariant::fromValue(user->getActivityModel())},
         {"syncStatusModel", QVariant::fromValue(syncStatusModel)},
     };
+#ifdef NC_MODERN_UI
+    initialProperties.insert(u"controller"_s, QVariant::fromValue(Modern::TrayPopupController::instance()));
+#endif
 
     const auto createdObject = activitiesWindowComponent.createWithInitialProperties(initialProperties);
     const auto window = qobject_cast<QQuickWindow *>(createdObject);

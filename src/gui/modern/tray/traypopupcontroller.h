@@ -16,6 +16,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
+class QQmlEngine;
 class QQuickWindow;
 
 namespace OCC
@@ -73,6 +74,14 @@ public:
     Q_INVOKABLE void openItemLocally(int activityIndex);
     Q_INVOKABLE void showItemInFolder(int activityIndex);
     Q_INVOKABLE void openItemInBrowser(int activityIndex);
+
+    /// syncStateForIcon() for QML windows that have their own SyncStatusSummary.
+    Q_INVOKABLE [[nodiscard]] QString syncStateOf(const QUrl &syncIcon, bool syncing) const;
+    /// Opens the file manager with @p localPath selected; does nothing for a path that does not exist.
+    Q_INVOKABLE void revealInFileManager(const QString &localPath) const;
+
+    /// Loads the modern QML resources and icon provider into @p engine; safe to call more than once.
+    static void prepareQmlEngine(QQmlEngine *engine);
 
     /// Shows the popup next to @p iconGeometry. Returns false if the window could not be created.
     bool show(const QRect &iconGeometry);

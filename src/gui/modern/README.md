@@ -32,6 +32,13 @@ A left click on the tray icon opens a frameless popup next to the icon instead o
 `TrayPopupController` owns the window and its actions; `TrayPopupGeometry` places it on the taskbar side
 of the icon. The popup closes when it loses focus or on Escape.
 
+## Activity window (`qml/ActivitiesWindow.qml`)
+
+"View all activity" opens a window in the same design: account header, sync status card, filter chips
+(All, Files, Notifications, Problems) and the full activity list with action buttons, dismiss and the same
+right-click menu as the popup. It replaces the upstream window through the hook in `Systray::showActivitiesWindow()`
+and receives the same initial properties plus the `TrayPopupController`.
+
 ## Look and feel (`theme/`, `qml/ModernStyle.qml`, `icons/`)
 
 The popup and the Settings window share one design: neutral surfaces, rounded cards, a 4 px spacing grid,

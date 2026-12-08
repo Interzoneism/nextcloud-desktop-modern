@@ -14,11 +14,73 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
 using OCC::Modern::TrayPopupController;
+
+namespace
+{
+// Stand-in for ActivityListModel with the roles the Activity window reads.
+class FakeActivityModel : public QStandardItemModel
+{
+public:
+    enum Role {
+        SubjectRole = Qt::UserRole + 1,
+        MessageRole,
+        DisplayPathRole,
+        ObjectNameRole,
+        ObjectTypeRole,
+        TypeRole,
+        IconRole,
+        DateTimeRole,
+        ActionButtonsRole,
+        DismissableRole,
+        OpenablePathRole,
+        LinkRole,
+    };
+
+    using QStandardItemModel::QStandardItemModel;
+
+    [[nodiscard]] QHash<int, QByteArray> roleNames() const override
+    {
+        return {
+            {SubjectRole, "subject"},
+            {MessageRole, "message"},
+            {DisplayPathRole, "displayPath"},
+            {ObjectNameRole, "objectName"},
+            {ObjectTypeRole, "objectType"},
+            {TypeRole, "type"},
+            {IconRole, "icon"},
+            {DateTimeRole, "dateTime"},
+            {ActionButtonsRole, "linksForActionButtons"},
+            {DismissableRole, "isDismissable"},
+            {OpenablePathRole, "openablePath"},
+            {LinkRole, "link"},
+        };
+    }
+
+    void addRow(const QString &subject, const QString &path, const QString &objectType, const QString &type, const QString &icon)
+    {
+        auto item = new QStandardItem;
+        item->setData(subject, SubjectRole);
+        item->setData(QString(), MessageRole);
+        item->setData(path, DisplayPathRole);
+        item->setData(path, ObjectNameRole);
+        item->setData(objectType, ObjectTypeRole);
+        item->setData(type, TypeRole);
+        item->setData(icon, IconRole);
+        item->setData(u"1 hour ago"_s, DateTimeRole);
+        item->setData(QVariantList{}, ActionButtonsRole);
+        item->setData(false, DismissableRole);
+        item->setData(QString(), OpenablePathRole);
+        item->setData(QString(), LinkRole);
+        appendRow(item);
+    }
+};
+}
 
 class TestModernTrayPopup : public QObject
 {
@@ -330,6 +392,51 @@ private Q_SLOTS:
         QVERIFY(QMetaObject::invokeMethod(browserItem, "triggered"));
         QCOMPARE(browserSpy.count(), 1);
         QCOMPARE(browserSpy.first().at(0).toInt(), 3);
+    }
+    void activitiesWindowFiltersRows_data()
+    {
+        QTest::addColumn<QString>("filter");
+        QTest::addColumn<QList<bool>>("visibleRows");
+
+        QTest::newRow("all") << u"all"_s << QList<bool>{true, true, true, true};
+        QTest::newRow("files") << u"files"_s << QList<bool>{true, false, true, false};
+        QTest::newRow("notifications") << u"notifications"_s << QList<bool>{false, true, false, false};
+        QTest::newRow("problems") << u"problems"_s << QList<bool>{false, false, true, true};
+    }
+
+    void activitiesWindowFiltersRows()
+    {
+        QFETCH(QString, filter);
+        QFETCH(QList<bool>, visibleRows);
+
+        ensureTrayEngineReady();
+        TrayPopupController::prepareQmlEngine(OCC::Systray::instance()->trayEngine());
+
+        FakeActivityModel model;
+        model.addRow(u"You changed notes.txt"_s, u"/notes.txt"_s, u"files"_s, u"Activity"_s, u"image://svgimage-custom-color/change.svg"_s);
+        model.addRow(u"Anna shared a folder"_s, QString(), u"remote_share"_s, u"Notification"_s, u"image://svgimage-custom-color/info.svg"_s);
+        model.addRow(u"Could not upload clip.mov"_s, u"/clip.mov"_s, u"files"_s, u"File"_s, u"image://svgimage-custom-color/error.svg"_s);
+        model.addRow(u"Server unreachable"_s, QString(), QString(), u"Sync"_s, u"image://svgimage-custom-color/error.svg"_s);
+
+        QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/ActivitiesWindow.qml"_s));
+        QVERIFY2(!component.isError(), qPrintable(component.errorString()));
+        const auto window = std::unique_ptr<QObject>(component.createWithInitialProperties({
+            {u"controller"_s, QVariant::fromValue(TrayPopupController::instance())},
+            {u"activityModel"_s, QVariant::fromValue(static_cast<QObject *>(&model))},
+            {u"account"_s, QVariantMap{{u"name"_s, u"Alice"_s}, {u"server"_s, u"cloud.example.com"_s}}},
+        }));
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->setProperty("filter", filter);
+
+        const auto list = window->findChild<QQuickItem *>(u"modernActivityList"_s);
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 4);
+        for (auto row = 0; row < visibleRows.size(); ++row) {
+            QQuickItem *item = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, row)));
+            QVERIFY(item);
+            QCOMPARE(item->height() > 0, visibleRows.at(row));
+        }
     }
 };
 

@@ -6,10 +6,15 @@
     <qresource prefix="/qml">
         <file alias="src/gui/modern/qml/qmldir">qml/qmldir</file>
         <file alias="src/gui/modern/qml/AccountAlertBanner.qml">qml/AccountAlertBanner.qml</file>
+        <file alias="src/gui/modern/qml/AccountIdentity.qml">qml/AccountIdentity.qml</file>
+        <file alias="src/gui/modern/qml/ActivitiesWindow.qml">qml/ActivitiesWindow.qml</file>
         <file alias="src/gui/modern/qml/ActivityPreviewDelegate.qml">qml/ActivityPreviewDelegate.qml</file>
         <file alias="src/gui/modern/qml/ActivityPreviewList.qml">qml/ActivityPreviewList.qml</file>
+        <file alias="src/gui/modern/qml/ActivityRow.qml">qml/ActivityRow.qml</file>
         <file alias="src/gui/modern/qml/FileTile.qml">qml/FileTile.qml</file>
+        <file alias="src/gui/modern/qml/FilterChip.qml">qml/FilterChip.qml</file>
         <file alias="src/gui/modern/qml/ItemContextMenu.qml">qml/ItemContextMenu.qml</file>
+        <file alias="src/gui/modern/qml/ModernButton.qml">qml/ModernButton.qml</file>
         <file alias="src/gui/modern/qml/ModernIcon.qml">qml/ModernIcon.qml</file>
         <file alias="src/gui/modern/qml/ModernLabel.qml">qml/ModernLabel.qml</file>
         <file alias="src/gui/modern/qml/ModernStyle.qml">qml/ModernStyle.qml</file>

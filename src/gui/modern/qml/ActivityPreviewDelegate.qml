@@ -101,39 +101,12 @@ ItemDelegate {
                     objectName: "modernPreviewActionRepeater"
                     model: root.actions.filter(action => (action.label ?? "") !== "" && action.actionType !== "dismiss")
 
-                    delegate: Button {
-                        id: actionButton
-
+                    delegate: ModernButton {
                         required property var modelData
                         required property int index
 
-                        readonly property bool primary: index === 0
-
                         text: modelData.label
-                        font.family: ModernStyle.fontFamily
-                        font.pixelSize: ModernStyle.captionSize
-                        font.weight: Font.DemiBold
-                        horizontalPadding: ModernStyle.space3
-                        verticalPadding: ModernStyle.space1 + 1
-                        hoverEnabled: true
-
-                        background: Rectangle {
-                            radius: ModernStyle.radiusSmall
-                            color: actionButton.primary
-                                   ? (actionButton.down ? Qt.darker(ModernStyle.accent, 1.15) : actionButton.hovered ? Qt.lighter(ModernStyle.accent, 1.1) : ModernStyle.accent)
-                                   : (actionButton.down ? ModernStyle.pressed : actionButton.hovered ? ModernStyle.hover : ModernStyle.surfaceRaised)
-                            border.color: actionButton.primary ? "transparent" : ModernStyle.border
-                            border.width: 1
-                        }
-
-                        contentItem: ModernLabel {
-                            text: actionButton.text
-                            font: actionButton.font
-                            color: actionButton.primary ? ModernStyle.textOnAccent : ModernStyle.textPrimary
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
+                        primary: index === 0
                         onClicked: root.actionTriggered(root.modelData.activityIndex, modelData.actionIndex, modelData.actionType ?? "")
                     }
                 }

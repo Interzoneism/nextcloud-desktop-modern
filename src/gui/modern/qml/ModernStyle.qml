@@ -71,6 +71,12 @@ QtObject {
     readonly property int popupRadius: radiusLarge
     readonly property int popupBorderWidth: 1
 
+    // Standalone windows
+    readonly property int windowWidth: 560
+    readonly property int windowHeight: 720
+    readonly property int windowMinimumWidth: 420
+    readonly property int windowMinimumHeight: 480
+
     readonly property int avatarSize: 40
     readonly property int iconButtonSize: 32
     readonly property int iconSize: 20
@@ -212,6 +218,31 @@ QtObject {
             return fileKinds.folder
         }
         return fileKinds.other
+    }
+
+    // Activity model row to the systemIconName vocabulary used by fileKind() and changeBadge().
+    // type is "Activity", "Notification", "File" or "Sync"; icon is the model's icon path, such as ".../delete.svg".
+    function activitySystemIconName(type, objectType, icon) {
+        if (objectType === "chat" || objectType === "room" || objectType === "call") {
+            return "message"
+        }
+        if (objectType === "calendar") {
+            return "calendar"
+        }
+        const iconName = (icon ?? "").toString()
+        if (type === "Sync" || iconName.indexOf("error") >= 0 || iconName.indexOf("warning") >= 0) {
+            return "exclamationmark.triangle"
+        }
+        if (type === "Notification") {
+            return "bell"
+        }
+        if (iconName.indexOf("delete") >= 0) {
+            return "trash"
+        }
+        if (iconName.indexOf("change") >= 0 && objectType !== "files") {
+            return "pencil"
+        }
+        return "doc"
     }
 
     // Small badge on a file tile that tells what happened to the file; null for no badge.

@@ -135,6 +135,19 @@ QString TrayPopupController::syncStateForIcon(const QUrl &syncIcon, const bool s
     return u"ok"_s;
 }
 
+QString TrayPopupController::syncStateOf(const QUrl &syncIcon, const bool syncing) const
+{
+    return syncStateForIcon(syncIcon, syncing);
+}
+
+void TrayPopupController::revealInFileManager(const QString &localPath) const
+{
+    if (localPath.isEmpty() || !QFileInfo::exists(localPath)) {
+        return;
+    }
+    showInFileManager(localPath);
+}
+
 void TrayPopupController::refreshSyncState()
 {
     const auto state = syncStateForIcon(_syncStatus->syncIcon(), _syncStatus->syncing());
@@ -275,7 +288,7 @@ void TrayPopupController::showItemInFolder(const int activityIndex)
         return;
     }
     hide();
-    showInFileManager(localPath);
+    revealInFileManager(localPath);
 }
 
 void TrayPopupController::openItemInBrowser(const int activityIndex)
@@ -304,6 +317,14 @@ bool TrayPopupController::isVisible() const
     return _window && _window->isVisible();
 }
 
+void TrayPopupController::prepareQmlEngine(QQmlEngine *engine)
+{
+    initModernTrayResources();
+    if (engine && !engine->imageProvider(QLatin1String(ModernIconProvider::providerId))) {
+        engine->addImageProvider(QLatin1String(ModernIconProvider::providerId), new ModernIconProvider);
+    }
+}
+
 bool TrayPopupController::ensureWindow()
 {
     if (_window) {
@@ -316,10 +337,7 @@ bool TrayPopupController::ensureWindow()
         return false;
     }
 
-    initModernTrayResources();
-    if (!engine->imageProvider(QLatin1String(ModernIconProvider::providerId))) {
-        engine->addImageProvider(QLatin1String(ModernIconProvider::providerId), new ModernIconProvider);
-    }
+    prepareQmlEngine(engine);
     QQmlComponent component(engine, QUrl(trayPopupQmlUrl));
     if (component.isError()) {
         qCWarning(lcModernTrayPopup) << "Could not load the tray popup:" << component.errorString();

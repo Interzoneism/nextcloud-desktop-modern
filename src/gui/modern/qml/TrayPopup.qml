@@ -69,8 +69,15 @@ Window {
                 Layout.leftMargin: ModernStyle.space3
                 Layout.rightMargin: ModernStyle.space3
                 Layout.bottomMargin: ModernStyle.space2
-                controller: root.controller
+                syncStatus: root.controller.syncStatus
+                user: root.user
+                syncState: root.controller.syncState
+                canPauseSync: root.controller.canPauseSync
+                canResumeSync: root.controller.canResumeSync
                 visible: root.user !== null
+                onReconnectRequested: root.controller.reconnect()
+                onPauseRequested: root.controller.setSyncPaused(true)
+                onResumeRequested: root.controller.setSyncPaused(false)
             }
 
             AccountAlertBanner {
