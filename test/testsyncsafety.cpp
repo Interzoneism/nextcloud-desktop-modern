@@ -272,12 +272,17 @@ private Q_SLOTS:
             record._fileId = "id";
             return record;
         };
-        const auto lookup = [&](const QString &path) -> std::optional<SyncJournalFileRecord> {
-            if (path == u"F/synced"_s || path == u"F/clean/synced"_s) {
-                return recordFor(path, false);
-            }
-            if (path == u"F/clean"_s || path == u"F/inner"_s || path == u"F/inner/deeper"_s) {
-                return recordFor(path, true);
+        // The journal as it was after the last sync; later changes on disk must not alter it.
+        auto journal = QHash<QString, SyncJournalFileRecord>{};
+        for (const auto &path : {u"F/synced"_s, u"F/clean/synced"_s}) {
+            journal.insert(path, recordFor(path, false));
+        }
+        for (const auto &path : {u"F/clean"_s, u"F/inner"_s, u"F/inner/deeper"_s}) {
+            journal.insert(path, recordFor(path, true));
+        }
+        const auto lookup = [&journal](const QString &path) -> std::optional<SyncJournalFileRecord> {
+            if (const auto it = journal.constFind(path); it != journal.constEnd()) {
+                return *it;
             }
             return std::nullopt;
         };
