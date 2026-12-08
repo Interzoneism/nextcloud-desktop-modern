@@ -42,11 +42,6 @@ std::atomic_bool s_recycleBinEnabled = true;
 QMutex s_backupDirectoryMutex;
 QString s_backupDirectory;
 
-QString joinRelative(const QString &folder, const QString &name)
-{
-    return folder.isEmpty() ? name : QString(folder + u'/' + name);
-}
-
 #ifdef Q_OS_WIN
 /**
  * Cancels a delete that the shell would carry out without the Recycle Bin, for example for an

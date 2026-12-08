@@ -95,7 +95,7 @@ static constexpr char languageC[] = "language";
 
 static constexpr char lastSelectedAccountC[] = "lastSelectedAccount";
 
-static constexpr int deleteFilesThresholdDefaultValue = 10;
+static constexpr int deleteFilesThresholdDefaultValue = 100;
 }
 
 namespace OCC {
@@ -1295,7 +1295,7 @@ bool ConfigFile::showMainDialogAsNormalWindow() const {
 bool ConfigFile::promptDeleteFiles() const
 {
     QSettings settings(configFile(), QSettings::IniFormat);
-    return settings.value(promptDeleteC, true).toBool();
+    return settings.value(promptDeleteC, false).toBool();
 }
 
 void ConfigFile::setPromptDeleteFiles(bool promptDeleteFiles)

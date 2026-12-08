@@ -453,6 +453,7 @@ public:
     QByteArray _body;
 
     QMap<QNetworkRequest::KnownHeaders, QByteArray> _additionalHeaders;
+    int _httpStatusCode = 200;
 
     static const int defaultDelay = 10;
 };

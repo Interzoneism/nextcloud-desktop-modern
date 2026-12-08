@@ -56,6 +56,8 @@ private:
     [[nodiscard]] QString syncFolderName() const;
     [[nodiscard]] bool isDisposable(const QString &relativePath, bool isDirectory) const;
     [[nodiscard]] LocalDeletion::Result removeItem(const QString &relativePath);
+    /** Removes an item; a folder that cannot go in one piece is emptied item by item and keeps what cannot be moved. */
+    void removeTree(const QString &relativePath, QStringList *failures);
     void logAction(const QString &path, const LocalDeletion::Result &result, const QString &outcome) const;
     void removeFile(const QString &filename);
     void removeFolder();

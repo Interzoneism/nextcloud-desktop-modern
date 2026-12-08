@@ -14,7 +14,6 @@
 #include "gui/sharepermissions.h"
 #include "httplogger.h"
 #include "syncactionlog.h"
-#include "configfile.h"
 
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -1068,7 +1067,7 @@ FakePayloadReply::FakePayloadReply(
 
 void FakePayloadReply::respond()
 {
-    setAttribute(QNetworkRequest::HttpStatusCodeAttribute, 200);
+    setAttribute(QNetworkRequest::HttpStatusCodeAttribute, _httpStatusCode);
     setHeader(QNetworkRequest::ContentLengthHeader, _body.size());
     for (auto it = _additionalHeaders.constKeyValueBegin(); it != _additionalHeaders.constKeyValueEnd(); ++it) {
         setHeader(it->first, it->second);
@@ -1302,8 +1301,6 @@ FakeFolder::FakeFolder(const FileInfo &fileTemplate, const OCC::Optional<FileInf
     OCC::LocalDeletion::setRecycleBinEnabled(false);
     OCC::LocalDeletion::setBackupDirectory(QDir(_backupDir.path()).filePath(QStringLiteral("backup")));
     OCC::SyncActionLog::setDirectory(QDir(_backupDir.path()).filePath(QStringLiteral("sync-actions")));
-    // Tests that need the deletion prompt turn it on themselves.
-    OCC::ConfigFile().setPromptDeleteFiles(false);
 
     QDir rootDir { _tempDirLocalPath };
     qDebug() << "FakeFolder operating on" << rootDir;

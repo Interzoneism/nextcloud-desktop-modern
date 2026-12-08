@@ -12,6 +12,7 @@
 #include <QThread>
 #include <QString>
 #include <QSet>
+#include <QPointer>
 #include <QMap>
 #include <QStringList>
 #include <QSharedPointer>
@@ -33,6 +34,7 @@ class SyncJournalFileRecord;
 class SyncJournalDb;
 class OwncloudPropagator;
 class ProcessDirectoryJob;
+class DeletionVerifier;
 
 enum AnotherSyncNeeded {
     NoFollowUpSync,
@@ -75,9 +77,6 @@ public:
     }
 
     [[nodiscard]] ExcludedFiles &excludedFiles() const { return *_excludedFiles; }
-
-    /** @brief Paths the current sync run is about to remove, locally or on the server. */
-    [[nodiscard]] QStringList itemsToRemove() const;
     [[nodiscard]] SyncFileStatusTracker &syncFileStatusTracker() const { return *_syncFileStatusTracker; }
 
     /* Returns whether another sync is needed to complete the sync */
@@ -369,6 +368,12 @@ private:
 
     bool handleMassDeletion();
 
+    /** Asks the server's trash bin who deleted the items that are gone from the server. Returns false when there is nothing to ask. */
+    bool verifyServerDeletions();
+    /** Keeps the local copy of every item that the server lost without a person deleting it. */
+    void applyDeletionVerdicts();
+    void continueAfterDeletionCheck();
+
     void handleRemnantReadOnlyFolders();
 
     template <typename T>
@@ -423,6 +428,8 @@ private:
     SingleItemDiscoveryOptions _singleItemDiscoveryOptions;
 
     QList<SyncFileItemPtr> _remnantReadOnlyFolders;
+
+    QPointer<DeletionVerifier> _deletionVerifier;
 
     bool _filesystemPermissionsReliable = true;
 };

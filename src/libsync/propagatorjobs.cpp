@@ -118,7 +118,8 @@ void PropagateLocalRemove::removeFile(const QString &filename)
         done(SyncFileItem::NormalError, tr("Could not read the sync journal for %1").arg(_item->_originalFile), ErrorCategory::GenericError);
         return;
     }
-    if (record.isValid() && !LocalDeletion::matchesRecord(filename, record)) {
+    // A placeholder that was never downloaded has no synced content to compare with; it still goes to the Recycle Bin.
+    if (record.isValid() && !record.isVirtualFile() && !LocalDeletion::matchesRecord(filename, record)) {
         // Keeping the record lets the next sync see a local change and upload the file again.
         qCWarning(lcPropagateLocalRemove) << "Not removing" << _item->_file << "- it changed on this computer after the last sync";
         logAction(_item->_file, {}, u"kept-changed-locally"_s);
@@ -159,15 +160,7 @@ void PropagateLocalRemove::removeFolder()
 
     auto failures = QStringList{};
     for (const auto &relativePath : plan.removable) {
-        const auto result = removeItem(relativePath);
-        logAction(relativePath, result, result.succeeded() ? u"removed"_s : u"kept-error"_s);
-        if (!result.succeeded()) {
-            failures.append(u"%1: %2"_s.arg(relativePath, result.error));
-            continue;
-        }
-        if (relativePath != _item->_file && !propagator()->_journal->deleteFileRecord(relativePath, true)) {
-            qCWarning(lcPropagateLocalRemove) << "Could not delete the journal record of" << relativePath;
-        }
+        removeTree(relativePath, &failures);
     }
 
     if (!failures.isEmpty()) {
@@ -199,6 +192,38 @@ void PropagateLocalRemove::removeFolder()
          //: %n is the number of files kept
          tr("Kept because it contains %n file(s) that were not uploaded yet. The folder will be uploaded again.", "", plan.keep.size()),
          ErrorCategory::NoError);
+}
+
+void PropagateLocalRemove::removeTree(const QString &relativePath, QStringList *failures)
+{
+    const auto result = removeItem(relativePath);
+    const auto absolutePath = propagator()->fullLocalPath(relativePath);
+    if (!result.succeeded() && FileSystem::isDir(absolutePath) && !FileSystem::isSymLink(absolutePath)) {
+        // For example a locked file inside: move what can be moved, keep the rest.
+        qCInfo(lcPropagateLocalRemove) << "Could not move" << relativePath << "in one piece, moving its items one by one:" << result.error;
+        const auto entries = QDir(absolutePath).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+        const auto failuresBefore = failures->size();
+        for (const auto &entry : entries) {
+            removeTree(relativePath + u'/' + entry, failures);
+        }
+        // Only an empty folder is left when every item was moved; removing it loses no data.
+        if (failures->size() == failuresBefore && QDir().rmdir(absolutePath)) {
+            logAction(relativePath, {LocalDeletion::Method::Removed, {}, {}}, u"removed"_s);
+            if (relativePath != _item->_file && !propagator()->_journal->deleteFileRecord(relativePath, true)) {
+                qCWarning(lcPropagateLocalRemove) << "Could not delete the journal record of" << relativePath;
+            }
+        }
+        return;
+    }
+
+    logAction(relativePath, result, result.succeeded() ? u"removed"_s : u"kept-error"_s);
+    if (!result.succeeded()) {
+        failures->append(u"%1: %2"_s.arg(relativePath, result.error));
+        return;
+    }
+    if (relativePath != _item->_file && !propagator()->_journal->deleteFileRecord(relativePath, true)) {
+        qCWarning(lcPropagateLocalRemove) << "Could not delete the journal record of" << relativePath;
+    }
 }
 
 void PropagateLocalRemove::finishRemoval()

@@ -135,7 +135,8 @@ jobs:
 
           # Keep suites that share Windows settings, named pipes, or CFAPI registrations in the serial group.
           $parallelTests = '^(AsyncOpTest|ChunkingNgTest|DatabaseErrorTest|PushNotificationsTest)$'
-          $testOptions = @('--output-on-failure', '--no-tests=error', '--timeout', '300')
+          # Failed tests log a lot; keep the end of the output, where the failing check is reported.
+          $testOptions = @('--output-on-failure', '--test-output-truncation', 'head', '--no-tests=error', '--timeout', '300')
           $PSNativeCommandUseErrorActionPreference = $false
 
           & ctest @testOptions --parallel 4 -R $parallelTests

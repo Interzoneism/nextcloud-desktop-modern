@@ -6,6 +6,7 @@
 #include "syncenginetestutils.h"
 
 #include "configfile.h"
+#include "deletionverifier.h"
 #include "localdeletion.h"
 #include "syncactionlog.h"
 
@@ -38,6 +39,53 @@ bool hasActionLogEntry(const QString &path, const QString &outcome)
     return std::ranges::any_of(entries, [&](const QJsonObject &entry) {
         return entry.value(u"path"_s).toString() == path && entry.value(u"outcome"_s).toString() == outcome;
     });
+}
+
+bool hasAction(const QString &path, const QString &action)
+{
+    const auto entries = actionLogEntries();
+    return std::ranges::any_of(entries, [&](const QJsonObject &entry) {
+        return entry.value(u"path"_s).toString() == path && entry.value(u"action"_s).toString() == action;
+    });
+}
+
+struct FakeTrashItem {
+    QString originalLocation;
+    QByteArray fileId;
+};
+
+/** Answers the server trash bin listing with the given items; everything else goes to the fake server. */
+void serveTrashBin(FakeFolder &fakeFolder, const QList<FakeTrashItem> &items)
+{
+    fakeFolder.setServerOverride([items](QNetworkAccessManager::Operation op, const QNetworkRequest &request, QIODevice *) -> QNetworkReply * {
+        const auto verb = request.attribute(QNetworkRequest::CustomVerbAttribute).toString();
+        const auto path = request.url().path();
+        if (verb != u"PROPFIND"_s || !path.contains(u"/trashbin/"_s)) {
+            return nullptr;
+        }
+        auto body = QByteArray{R"(<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">)"};
+        body += "<d:response><d:href>" + path.toUtf8() + "/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>"
+                "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+        auto index = 0;
+        for (const auto &item : items) {
+            body += "<d:response><d:href>" + path.toUtf8() + "/item.d" + QByteArray::number(++index) + "</d:href><d:propstat><d:prop>"
+                    "<d:resourcetype/><oc:fileid>" + item.fileId + "</oc:fileid>"
+                    "<nc:trashbin-original-location>" + item.originalLocation.toUtf8() + "</nc:trashbin-original-location>"
+                    "<nc:trashbin-deletion-time>1765000000</nc:trashbin-deletion-time>"
+                    "<nc:trashbin-deleted-by-id>admin</nc:trashbin-deleted-by-id>"
+                    "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+        }
+        body += "</d:multistatus>";
+        auto reply = new FakePayloadReply(op, request, body, nullptr);
+        reply->_httpStatusCode = 207;
+        reply->_additionalHeaders.insert(QNetworkRequest::ContentTypeHeader, "application/xml; charset=utf-8");
+        return reply;
+    });
+}
+
+QByteArray numericId(const QByteArray &ocId)
+{
+    return DeletionVerifier::numericFileId(ocId);
 }
 
 }
@@ -198,52 +246,6 @@ private Q_SLOTS:
         QVERIFY(fakeFolder.currentRemoteState().find(u"A/a1"_s));
     }
 
-    void testDeletionPromptIsOnByDefault()
-    {
-        QTemporaryDir configDir;
-        const auto previousConfigDir = ConfigFile().configPath();
-        const auto restore = qScopeGuard([&previousConfigDir] {
-            ConfigFile::setConfDir(previousConfigDir);
-        });
-        QVERIFY(ConfigFile::setConfDir(configDir.path()));
-        QVERIFY(ConfigFile().promptDeleteFiles());
-        QCOMPARE(ConfigFile().deleteFilesThreshold(), 10);
-    }
-
-    void testManyRemovalsAskFirst()
-    {
-        FakeFolder fakeFolder{FileInfo{}};
-        for (auto i = 0; i < 11; ++i) {
-            fakeFolder.remoteModifier().insert(u"file%1"_s.arg(i));
-        }
-        fakeFolder.remoteModifier().insert(u"stays"_s);
-        QVERIFY(fakeFolder.syncOnce());
-        ConfigFile().setPromptDeleteFiles(true);
-
-        auto asked = 0;
-        connect(&fakeFolder.syncEngine(),
-                &SyncEngine::aboutToRemoveAllFiles,
-                this,
-                [&](SyncFileItem::Direction direction, const std::function<void(bool)> &callback) {
-                    ++asked;
-                    QCOMPARE(direction, SyncFileItem::Down);
-                    QCOMPARE(fakeFolder.syncEngine().itemsToRemove().size(), 11);
-                    callback(true);
-                });
-        for (auto i = 0; i < 11; ++i) {
-            fakeFolder.remoteModifier().remove(u"file%1"_s.arg(i));
-        }
-        QVERIFY(!fakeFolder.syncOnce());
-        QCOMPARE(asked, 1);
-        QVERIFY(QFileInfo::exists(fakeFolder.localPath() + u"file0"_s));
-
-        const auto entries = actionLogEntries();
-        QVERIFY(std::ranges::any_of(entries, [](const QJsonObject &entry) {
-            return entry.value(u"action"_s).toString() == u"deletion-confirmation-answered"_s && entry.value(u"answer"_s).toString() == u"keep"_s;
-        }));
-        ConfigFile().setPromptDeleteFiles(false);
-    }
-
     void testPlanKeepsUnknownAndChangedItems()
     {
         QTemporaryDir root;
@@ -362,6 +364,116 @@ private Q_SLOTS:
         QVERIFY(!LocalDeletion::matchesRecord(path, otherTime));
 
         QVERIFY(!LocalDeletion::matchesRecord(path, SyncJournalFileRecord{}));
+    }
+    void testFileLostOnServerIsKeptAndUploadedAgain()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        serveTrashBin(fakeFolder, {});
+
+        // Gone from the server, but nobody deleted it: it is not in the trash bin.
+        fakeFolder.remoteModifier().remove(u"A/a1"_s);
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(QFileInfo::exists(fakeFolder.localPath() + u"A/a1"_s));
+        QVERIFY(hasAction(u"A/a1"_s, u"server-loss-kept"_s));
+
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(fakeFolder.currentRemoteState().find(u"A/a1"_s));
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+    }
+
+    void testFolderLostOnServerIsKeptAndUploadedAgain()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        serveTrashBin(fakeFolder, {});
+
+        fakeFolder.remoteModifier().remove(u"A"_s);
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(QFileInfo::exists(fakeFolder.localPath() + u"A/a1"_s));
+        QVERIFY(QFileInfo::exists(fakeFolder.localPath() + u"A/a2"_s));
+        QVERIFY(hasAction(u"A"_s, u"server-loss-kept"_s));
+
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(fakeFolder.currentRemoteState().find(u"A/a1"_s));
+        QVERIFY(fakeFolder.currentRemoteState().find(u"A/a2"_s));
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+    }
+
+    void testFileDeletedByPersonIsMirrored()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        const auto fileId = fakeFolder.remoteModifier().find(u"A/a1"_s)->fileId;
+        serveTrashBin(fakeFolder, {{u"A/a1"_s, numericId(fileId)}});
+
+        fakeFolder.remoteModifier().remove(u"A/a1"_s);
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(!QFileInfo::exists(fakeFolder.localPath() + u"A/a1"_s));
+        QVERIFY(QFileInfo::exists(fakeFolder.backupPathOf(u"A/a1"_s)));
+        QVERIFY(hasAction(u"A/a1"_s, u"server-delete-confirmed"_s));
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+    }
+
+    void testFolderDeletedByPersonIsMirrored()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        const auto fileId = fakeFolder.remoteModifier().find(u"A"_s)->fileId;
+        serveTrashBin(fakeFolder, {{u"A"_s, numericId(fileId)}});
+
+        fakeFolder.remoteModifier().remove(u"A"_s);
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(!QFileInfo::exists(fakeFolder.localPath() + u"A"_s));
+        QVERIFY(QFileInfo::exists(fakeFolder.backupPathOf(u"A/a1"_s)));
+        QVERIFY(hasAction(u"A"_s, u"server-delete-confirmed"_s));
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+    }
+
+    void testUnreadableTrashBinStillMirrorsToBackup()
+    {
+        // The fake server has no trash bin, like a server without the trash bin app.
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        fakeFolder.remoteModifier().remove(u"A/a1"_s);
+        QVERIFY(fakeFolder.syncOnce());
+        QVERIFY(!QFileInfo::exists(fakeFolder.localPath() + u"A/a1"_s));
+        QVERIFY(QFileInfo::exists(fakeFolder.backupPathOf(u"A/a1"_s)));
+        QVERIFY(hasAction(u"A/a1"_s, u"server-delete-unverified"_s));
+    }
+
+    void testJudgeMatchesFileIdThenLocation()
+    {
+        const auto trash = QList<DeletionVerifier::TrashEntry>{
+            {u"Docs/report.pdf"_s, "123", u"admin"_s, 1},
+            {u"Docs/old.txt"_s, {}, u"admin"_s, 2},
+        };
+        // The same file id, even after a move on the server.
+        QCOMPARE(DeletionVerifier::judge({u"elsewhere.pdf"_s, "00000123ocabc"}, u"/Docs/"_s, trash).verdict, DeletionVerifier::Verdict::DeletedByPerson);
+        // A new file at a path that an earlier, different file was deleted from: not that deletion.
+        QCOMPARE(DeletionVerifier::judge({u"report.pdf"_s, "00000999ocabc"}, u"/Docs/"_s, trash).verdict, DeletionVerifier::Verdict::Lost);
+        // Without a file id, the original location decides.
+        QCOMPARE(DeletionVerifier::judge({u"old.txt"_s, "00000777ocabc"}, u"/Docs/"_s, trash).verdict, DeletionVerifier::Verdict::DeletedByPerson);
+        QCOMPARE(DeletionVerifier::judge({u"Docs/old.txt"_s, {}}, u"/"_s, trash).verdict, DeletionVerifier::Verdict::DeletedByPerson);
+        QCOMPARE(DeletionVerifier::judge({u"missing.txt"_s, "5"}, u"/"_s, trash).verdict, DeletionVerifier::Verdict::Lost);
+    }
+
+    void testNumericFileId()
+    {
+        QCOMPARE(DeletionVerifier::numericFileId("00000123ocabc"), QByteArray("123"));
+        QCOMPARE(DeletionVerifier::numericFileId("123"), QByteArray("123"));
+        QCOMPARE(DeletionVerifier::numericFileId("0"), QByteArray("0"));
+        QCOMPARE(DeletionVerifier::numericFileId("ocabc"), QByteArray());
+    }
+
+    void testTrashEntryFromProperties()
+    {
+        auto entry = DeletionVerifier::TrashEntry{};
+        QVERIFY(!DeletionVerifier::trashEntryFromProperties({{u"resourcetype"_s, u"collection"_s}}, &entry));
+        QVERIFY(DeletionVerifier::trashEntryFromProperties({{u"trashbin-original-location"_s, u"A/a1"_s},
+                                                            {u"fileid"_s, u"42"_s},
+                                                            {u"trashbin-deleted-by-id"_s, u"martin"_s},
+                                                            {u"trashbin-deletion-time"_s, u"1765000000"_s}},
+                                                           &entry));
+        QCOMPARE(entry.originalLocation, u"A/a1"_s);
+        QCOMPARE(entry.fileId, QByteArray("42"));
+        QCOMPARE(entry.deletedBy, u"martin"_s);
+        QCOMPARE(entry.deletionTime, qint64{1765000000});
     }
 };
 

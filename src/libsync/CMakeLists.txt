@@ -86,6 +86,8 @@ set(libsync_SRCS
     progressdispatcher.cpp
     propagatorjobs.h
     propagatorjobs.cpp
+    deletionverifier.h
+    deletionverifier.cpp
     localdeletion.h
     localdeletion.cpp
     syncactionlog.h

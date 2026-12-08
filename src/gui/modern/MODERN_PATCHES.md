@@ -29,12 +29,13 @@ The sync engine never deletes local data permanently and never removes a file it
 | `src/libsync/propagatorjobs.{h,cpp}` | `PropagateLocalRemove` rewritten on top of `LocalDeletion`; `PropagateLocalMkdir` preserves a file it replaces | Keeps changed and never-synced items; nothing is deleted outright |
 | `src/libsync/owncloudpropagator.{h,cpp}` | `adjustDeletedFoldersWithNewChildren()` covers files and moves, is public; disposable-item check; client trash-bin plumbing removed | A folder removed on the server is uploaded again when it holds local changes |
 | `src/libsync/discovery.{h,cpp}` | New local items inside a folder removed on the server are uploaded, not removed; `isReplacedLocalFile()` | Upstream deleted such files; a replaced file with equal name, size and time was deleted too |
-| `src/libsync/syncengine.{h,cpp}` | Disposable check from `ExcludedFiles`; folder adjustment before counting deletions; `itemsToRemove()`; prompt logged | Accurate deletion prompt |
+| `src/libsync/deletionverifier.{h,cpp}` (new) | Reads the server trash bin and judges each item the server no longer has | Only a deletion a person made is mirrored |
+| `src/libsync/syncengine.{h,cpp}` | Disposable check from `ExcludedFiles`; folder adjustment before counting deletions; trash-bin check before propagation (`verifyServerDeletions()`, `applyDeletionVerdicts()`); prompt logged | A file the server lost without anyone deleting it is kept and uploaded again |
 | `src/libsync/propagateremotedelete.cpp` | Logs server deletions | Audit log |
-| `src/libsync/configfile.cpp` | Deletion prompt on by default, threshold 10 | Ask before many removals |
 | `src/libsync/syncoptions.h`, `syncfileitem.h`, `src/gui/folder.cpp` | `_moveFilesToTrash` and `MoveToClientTrashBin` removed | Superseded by `LocalDeletion` |
-| `test/syncenginetestutils.{h,cpp}` | FakeFolder uses a temporary backup folder, no Recycle Bin, no deletion prompt | Tests never touch the real Recycle Bin |
+| `test/syncenginetestutils.{h,cpp}` | FakeFolder uses a temporary backup folder and no Recycle Bin; `FakePayloadReply::_httpStatusCode` | Tests never touch the real Recycle Bin; fake trash-bin listings |
+| `test/CMakeLists.txt` | Defines `NC_MODERN_UI` for tests when the option is on | Tests of hooked upstream code check the modern behaviour |
 | `test/testsyncengine.cpp`, `testsynccfapi.cpp`, `testsyncdelete.cpp`, `testpermissions.cpp` | Expect kept files; toggle `LocalDeletion::setRecycleBinEnabled()` | Follow the new behavior |
 
 
-Workflows added by the fork: `.github/workflows/modern-windows-build.yml`.
+Workflows added by the fork: `.github/workflows/modern-windows-build.yml`. `windows-build-and-test.yml` keeps the end of a failed test's output (`--test-output-truncation head`).

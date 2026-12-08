@@ -24,6 +24,7 @@
 #include "clientsideencryption.h"
 #include "clientsideencryptionjobs.h"
 #include "syncactionlog.h"
+#include "deletionverifier.h"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -854,6 +855,16 @@ void SyncEngine::slotDiscoveryFinished()
     // Before counting deletions: folders that hold local changes are uploaded again, not removed.
     OwncloudPropagator::adjustDeletedFoldersWithNewChildren(_syncItems);
 
+    // Before mirroring a deletion from the server: check that a person made it.
+    if (verifyServerDeletions()) {
+        return;
+    }
+
+    continueAfterDeletionCheck();
+}
+
+void SyncEngine::continueAfterDeletionCheck()
+{
     if (handleMassDeletion()) {
         return;
     }
@@ -863,6 +874,107 @@ void SyncEngine::slotDiscoveryFinished()
     }
 
     finishSync();
+}
+
+bool SyncEngine::verifyServerDeletions()
+{
+    const auto isServerRemoval = [](const SyncFileItemPtr &item) {
+        return item->_instruction == CSYNC_INSTRUCTION_REMOVE && item->_direction == SyncFileItem::Down;
+    };
+    auto removedFolders = QSet<QString>{};
+    for (const auto &item : std::as_const(_syncItems)) {
+        if (isServerRemoval(item) && item->isDirectory()) {
+            removedFolders.insert(item->_file);
+        }
+    }
+    const auto hasRemovedAncestor = [&removedFolders](const QString &path) {
+        for (auto slash = path.lastIndexOf(u'/'); slash > 0; slash = path.lastIndexOf(u'/', slash - 1)) {
+            if (removedFolders.contains(path.left(slash))) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // Only the topmost removed item is asked about: the trash bin holds a deleted folder as one entry.
+    auto candidates = QList<DeletionVerifier::Candidate>{};
+    for (const auto &item : std::as_const(_syncItems)) {
+        if (!isServerRemoval(item) || hasRemovedAncestor(item->_file)) {
+            continue;
+        }
+        if (item->_isSelectiveSync || item->_type == ItemTypeVirtualFile || item->_type == ItemTypeVirtualFileDehydration) {
+            continue;
+        }
+        SyncJournalFileRecord record;
+        if (!_journal->getFileRecord(item->_file, &record) || !record.isValid() || record._fileId.isEmpty() || record.isE2eEncrypted()
+            || record._remotePerm.hasPermission(RemotePermissions::IsShared) || record._remotePerm.hasPermission(RemotePermissions::IsMounted)) {
+            continue;
+        }
+        candidates.append({item->_file, record._fileId});
+    }
+
+    if (candidates.isEmpty()) {
+        return false;
+    }
+
+    qCInfo(lcEngine) << "Checking the server's trash bin for" << candidates.size() << "items that are gone from the server";
+    _deletionVerifier = new DeletionVerifier(_account, _remotePath, this);
+    connect(_deletionVerifier, &DeletionVerifier::finished, this, [this] {
+        applyDeletionVerdicts();
+        _deletionVerifier->deleteLater();
+        continueAfterDeletionCheck();
+    });
+    _deletionVerifier->start(candidates);
+    return true;
+}
+
+void SyncEngine::applyDeletionVerdicts()
+{
+    auto lostFolders = QStringList{};
+    for (const auto &item : std::as_const(_syncItems)) {
+        if (item->_instruction != CSYNC_INSTRUCTION_REMOVE || item->_direction != SyncFileItem::Down || !_deletionVerifier->hasResultFor(item->_file)) {
+            continue;
+        }
+
+        const auto result = _deletionVerifier->resultFor(item->_file);
+        switch (result.verdict) {
+        case DeletionVerifier::Verdict::DeletedByPerson:
+            SyncActionLog::record(u"server-delete-confirmed"_s,
+                                  _localPath,
+                                  item->_file,
+                                  {{u"deletedBy"_s, result.entry.deletedBy}, {u"deletionTime"_s, result.entry.deletionTime}});
+            break;
+        case DeletionVerifier::Verdict::Unknown:
+            SyncActionLog::record(u"server-delete-unverified"_s, _localPath, item->_file, {});
+            break;
+        case DeletionVerifier::Verdict::Lost:
+            qCWarning(lcEngine) << "The server no longer has" << item->_file << "but it is not in the trash bin; keeping the local copy";
+            SyncActionLog::record(u"server-loss-kept"_s, _localPath, item->_file, {{u"directory"_s, item->isDirectory()}});
+            item->_instruction = CSYNC_INSTRUCTION_IGNORE;
+            item->_status = SyncFileItem::Restoration;
+            item->_errorString = tr("The server no longer has this item, but nobody deleted it. The local copy was kept and will be uploaded again.");
+            if (!_journal->deleteFileRecord(item->_file, true)) {
+                qCWarning(lcEngine) << "Could not forget" << item->_file << "in the sync journal";
+            }
+            _anotherSyncNeeded = ImmediateFollowUp;
+            if (item->isDirectory()) {
+                lostFolders.append(item->_file + u'/');
+            }
+            break;
+        }
+    }
+
+    if (lostFolders.isEmpty()) {
+        return;
+    }
+    for (const auto &item : std::as_const(_syncItems)) {
+        const auto underLostFolder = std::any_of(lostFolders.cbegin(), lostFolders.cend(), [&item](const QString &folder) {
+            return item->_file.startsWith(folder);
+        });
+        if (underLostFolder && item->_instruction == CSYNC_INSTRUCTION_REMOVE && item->_direction == SyncFileItem::Down) {
+            item->_instruction = CSYNC_INSTRUCTION_NONE;
+        }
+    }
 }
 
 void SyncEngine::slotCleanPollsJobAborted(const QString &error, const ErrorCategory errorCategory)
@@ -1210,17 +1322,6 @@ bool SyncEngine::handleMassDeletion()
     return false;
 }
 
-QStringList SyncEngine::itemsToRemove() const
-{
-    auto paths = QStringList{};
-    for (const auto &item : std::as_const(_syncItems)) {
-        if (item->_instruction == CSYNC_INSTRUCTION_REMOVE) {
-            paths.append(item->_file);
-        }
-    }
-    return paths;
-}
-
 void SyncEngine::handleRemnantReadOnlyFolders()
 {
     auto listOfFolders = QStringList{};
@@ -1487,6 +1588,11 @@ void SyncEngine::abort()
         // If we're already in the propagation phase, aborting that is sufficient
         qCInfo(lcEngine) << "Aborting sync in propagator...";
         _propagator->abort();
+    } else if (_deletionVerifier) {
+        qCInfo(lcEngine) << "Aborting sync while checking the server's trash bin...";
+        _deletionVerifier->abort();
+        _deletionVerifier->deleteLater();
+        finalize(false);
     } else if (_discoveryPhase) {
         // Delete the discovery and all child jobs after ensuring
         // it can't finish and start the propagator
