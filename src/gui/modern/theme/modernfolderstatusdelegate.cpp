@@ -89,7 +89,10 @@ bool ModernFolderStatusDelegate::editorEvent(QEvent *event, QAbstractItemModel *
     switch (event->type()) {
     case QEvent::MouseButtonPress:
     case QEvent::MouseMove: {
-        const auto mouseEvent = static_cast<QMouseEvent *>(event);
+        const auto mouseEvent = dynamic_cast<QMouseEvent *>(event);
+        if (!mouseEvent) {
+            break;
+        }
         _mousePosition = mouseEvent->position().toPoint();
         const auto pressed = mouseEvent->buttons() != Qt::NoButton ? QPersistentModelIndex(index) : QPersistentModelIndex();
         if (_pressedAddButton != pressed || event->type() == QEvent::MouseMove) {
