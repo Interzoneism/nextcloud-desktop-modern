@@ -304,6 +304,7 @@ void Systray::showActivitiesWindow(int userIndex)
     auto initialProperties = QVariantMap{
 #else
     const QVariantMap initialProperties{
+#endif
         {"account", QVariantMap{
                         {"avatar", user->avatarUrl()},
                         {"name", user->name()},
