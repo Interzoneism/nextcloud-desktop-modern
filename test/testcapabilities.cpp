@@ -468,6 +468,28 @@ private Q_SLOTS:
                                                                                 QMimeDatabase::MatchExtension));
         QCOMPARE(contextMenu.size(), 6);
     }
+
+    void testServerLogo_logoInTheming_returnUrl()
+    {
+        QVariantMap themingMap;
+        themingMap["logo"] = "https://cloud.example.com/core/img/logo/logo.svg?v=3";
+
+        QVariantMap capabilitiesMap;
+        capabilitiesMap["theming"] = themingMap;
+
+        const auto &capabilities = OCC::Capabilities(capabilitiesMap);
+        QCOMPARE(capabilities.serverLogo(), QUrl("https://cloud.example.com/core/img/logo/logo.svg?v=3"));
+    }
+
+    void testServerLogo_noTheming_returnEmptyUrl()
+    {
+        const auto &capabilities = OCC::Capabilities(QVariantMap{});
+        QVERIFY(capabilities.serverLogo().isEmpty());
+
+        QVariantMap capabilitiesMap;
+        capabilitiesMap["theming"] = QVariantMap{{"color", "#0082c9"}};
+        QVERIFY(OCC::Capabilities(capabilitiesMap).serverLogo().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestCapabilities)

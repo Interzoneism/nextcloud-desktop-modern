@@ -5,14 +5,84 @@
 <RCC>
     <qresource prefix="/qml">
         <file alias="src/gui/modern/qml/qmldir">qml/qmldir</file>
+        <file alias="src/gui/modern/qml/AccountAlertBanner.qml">qml/AccountAlertBanner.qml</file>
+        <file alias="src/gui/modern/qml/AccountIdentity.qml">qml/AccountIdentity.qml</file>
+        <file alias="src/gui/modern/qml/ActivitiesWindow.qml">qml/ActivitiesWindow.qml</file>
+        <file alias="src/gui/modern/qml/ActivityPreviewDelegate.qml">qml/ActivityPreviewDelegate.qml</file>
+        <file alias="src/gui/modern/qml/ActivityPreviewList.qml">qml/ActivityPreviewList.qml</file>
+        <file alias="src/gui/modern/qml/ActivityRow.qml">qml/ActivityRow.qml</file>
+        <file alias="src/gui/modern/qml/FileTile.qml">qml/FileTile.qml</file>
+        <file alias="src/gui/modern/qml/FilterChip.qml">qml/FilterChip.qml</file>
+        <file alias="src/gui/modern/qml/ItemContextMenu.qml">qml/ItemContextMenu.qml</file>
+        <file alias="src/gui/modern/qml/ModernButton.qml">qml/ModernButton.qml</file>
+        <file alias="src/gui/modern/qml/ModernIcon.qml">qml/ModernIcon.qml</file>
+        <file alias="src/gui/modern/qml/ModernLabel.qml">qml/ModernLabel.qml</file>
         <file alias="src/gui/modern/qml/ModernStyle.qml">qml/ModernStyle.qml</file>
-        <file alias="src/gui/modern/qml/TrayPopup.qml">qml/TrayPopup.qml</file>
         <file alias="src/gui/modern/qml/PopupHeader.qml">qml/PopupHeader.qml</file>
         <file alias="src/gui/modern/qml/PopupIconButton.qml">qml/PopupIconButton.qml</file>
+        <file alias="src/gui/modern/qml/PopupMenu.qml">qml/PopupMenu.qml</file>
+        <file alias="src/gui/modern/qml/PopupMenuItem.qml">qml/PopupMenuItem.qml</file>
         <file alias="src/gui/modern/qml/PopupTabButton.qml">qml/PopupTabButton.qml</file>
+        <file alias="src/gui/modern/qml/ServerLogo.qml">qml/ServerLogo.qml</file>
+        <file alias="src/gui/modern/qml/StatusDot.qml">qml/StatusDot.qml</file>
         <file alias="src/gui/modern/qml/SyncStatusBar.qml">qml/SyncStatusBar.qml</file>
-        <file alias="src/gui/modern/qml/AccountAlertBanner.qml">qml/AccountAlertBanner.qml</file>
-        <file alias="src/gui/modern/qml/ActivityPreviewList.qml">qml/ActivityPreviewList.qml</file>
-        <file alias="src/gui/modern/qml/ActivityPreviewDelegate.qml">qml/ActivityPreviewDelegate.qml</file>
+        <file alias="src/gui/modern/qml/TrayPopup.qml">qml/TrayPopup.qml</file>
+    </qresource>
+    <qresource prefix="/modern">
+        <file>icons/add.svg</file>
+        <file>icons/alert-off.svg</file>
+        <file>icons/alert.svg</file>
+        <file>icons/badge-add.svg</file>
+        <file>icons/badge-delete.svg</file>
+        <file>icons/badge-edit.svg</file>
+        <file>icons/badge-rename.svg</file>
+        <file>icons/badge-warning.svg</file>
+        <file>icons/bell.svg</file>
+        <file>icons/calendar.svg</file>
+        <file>icons/chat.svg</file>
+        <file>icons/checkmark.svg</file>
+        <file>icons/chevron-down.svg</file>
+        <file>icons/chevron-right.svg</file>
+        <file>icons/chevron-up.svg</file>
+        <file>icons/dismiss.svg</file>
+        <file>icons/dot.svg</file>
+        <file>icons/file-archive.svg</file>
+        <file>icons/file-audio.svg</file>
+        <file>icons/file-code.svg</file>
+        <file>icons/file-document.svg</file>
+        <file>icons/file-folder.svg</file>
+        <file>icons/file-image.svg</file>
+        <file>icons/file-pdf.svg</file>
+        <file>icons/file-sheet.svg</file>
+        <file>icons/file-slides.svg</file>
+        <file>icons/file-text.svg</file>
+        <file>icons/file-video.svg</file>
+        <file>icons/folder-open.svg</file>
+        <file>icons/globe.svg</file>
+        <file>icons/help.svg</file>
+        <file>icons/history.svg</file>
+        <file>icons/info.svg</file>
+        <file>icons/log.svg</file>
+        <file>icons/more.svg</file>
+        <file>icons/open-file.svg</file>
+        <file>icons/open-web.svg</file>
+        <file>icons/pause.svg</file>
+        <file>icons/people.svg</file>
+        <file>icons/person-add.svg</file>
+        <file>icons/person-status.svg</file>
+        <file>icons/play.svg</file>
+        <file>icons/plug-disconnected.svg</file>
+        <file>icons/quit.svg</file>
+        <file>icons/search.svg</file>
+        <file>icons/settings.svg</file>
+        <file>icons/sparkle.svg</file>
+        <file>icons/status-error.svg</file>
+        <file>icons/status-offline.svg</file>
+        <file>icons/status-ok.svg</file>
+        <file>icons/status-paused.svg</file>
+        <file>icons/status-sync.svg</file>
+        <file>icons/status-warning.svg</file>
+        <file>icons/sync.svg</file>
+        <file>icons/wrench.svg</file>
     </qresource>
 </RCC>

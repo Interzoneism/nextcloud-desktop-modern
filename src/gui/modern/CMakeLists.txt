@@ -21,6 +21,16 @@ if(NC_MODERN_UI)
         ${modern_SOURCE_DIR}/tray/traypopupcontroller.cpp
         ${modern_SOURCE_DIR}/tray/traypopupgeometry.h
         ${modern_SOURCE_DIR}/tray/traypopupgeometry.cpp
+        ${modern_SOURCE_DIR}/theme/moderniconprovider.h
+        ${modern_SOURCE_DIR}/theme/moderniconprovider.cpp
+        ${modern_SOURCE_DIR}/theme/settingsstyle.h
+        ${modern_SOURCE_DIR}/theme/settingsstyle.cpp
+        ${modern_SOURCE_DIR}/theme/folderrowpainter.h
+        ${modern_SOURCE_DIR}/theme/folderrowpainter.cpp
+        ${modern_SOURCE_DIR}/theme/modernfolderstatusdelegate.h
+        ${modern_SOURCE_DIR}/theme/modernfolderstatusdelegate.cpp
+        ${modern_SOURCE_DIR}/theme/dialogstyle.h
+        ${modern_SOURCE_DIR}/theme/dialogstyle.cpp
     )
 
     if(WIN32)

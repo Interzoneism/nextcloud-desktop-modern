@@ -8,8 +8,6 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Window
 
-import Style
-import "../../tray"
 import "."
 
 // Popup shown when the tray icon is clicked: account, sync state, recent changes and notifications.
@@ -47,8 +45,8 @@ Window {
     Rectangle {
         anchors.fill: parent
         radius: ModernStyle.popupRadius
-        color: Style.wizardWindowBackground
-        border.color: Style.wizardRowBorder
+        color: ModernStyle.windowBackground
+        border.color: ModernStyle.border
         border.width: ModernStyle.popupBorderWidth
         clip: true
 
@@ -59,25 +57,35 @@ Window {
 
             PopupHeader {
                 Layout.fillWidth: true
-                Layout.margins: ModernStyle.padding
+                Layout.leftMargin: ModernStyle.space4
+                Layout.rightMargin: ModernStyle.space3
+                Layout.topMargin: ModernStyle.space4
+                Layout.bottomMargin: ModernStyle.space3
                 controller: root.controller
             }
 
             SyncStatusBar {
                 Layout.fillWidth: true
-                Layout.leftMargin: ModernStyle.padding
-                Layout.rightMargin: ModernStyle.padding
-                Layout.bottomMargin: ModernStyle.spacing
-                controller: root.controller
+                Layout.leftMargin: ModernStyle.space3
+                Layout.rightMargin: ModernStyle.space3
+                Layout.bottomMargin: ModernStyle.space2
+                syncStatus: root.controller.syncStatus
+                user: root.user
+                syncState: root.controller.syncState
+                canPauseSync: root.controller.canPauseSync
+                canResumeSync: root.controller.canResumeSync
                 visible: root.user !== null
+                onReconnectRequested: root.controller.reconnect()
+                onPauseRequested: root.controller.setSyncPaused(true)
+                onResumeRequested: root.controller.setSyncPaused(false)
             }
 
             AccountAlertBanner {
                 objectName: "modernPopupAccountAlert"
                 Layout.fillWidth: true
-                Layout.leftMargin: ModernStyle.padding
-                Layout.rightMargin: ModernStyle.padding
-                Layout.bottomMargin: ModernStyle.spacing
+                Layout.leftMargin: ModernStyle.space3
+                Layout.rightMargin: ModernStyle.space3
+                Layout.bottomMargin: ModernStyle.space2
                 alert: root.user ? root.user.accountAlert : null
                 onClicked: root.controller.openActivities()
             }
@@ -86,15 +94,16 @@ Window {
                 id: tabBar
                 objectName: "modernPopupTabBar"
                 Layout.fillWidth: true
+                Layout.leftMargin: ModernStyle.space3
+                Layout.rightMargin: ModernStyle.space3
+                Layout.topMargin: ModernStyle.space1
+                Layout.bottomMargin: ModernStyle.space1
+                padding: ModernStyle.space1
+                spacing: ModernStyle.space1
                 background: Rectangle {
-                    color: "transparent"
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: ModernStyle.popupBorderWidth
-                        color: Style.wizardRowBorder
-                    }
+                    implicitHeight: ModernStyle.segmentedHeight
+                    radius: ModernStyle.radius
+                    color: ModernStyle.surface
                 }
 
                 PopupTabButton {
@@ -113,19 +122,21 @@ Window {
 
                 ActivityPreviewList {
                     id: recentList
+                    controller: root.controller
                     objectName: "modernPopupRecentList"
                     model: root.recentActivities
-                    emptyIconName: "activity.svg"
+                    emptyIconName: "history"
                     emptyText: root.user ? qsTr("No recent file changes") : qsTr("Add an account to see your recent file changes")
                     onItemClicked: root.controller.openActivities()
                 }
 
                 ActivityPreviewList {
                     id: notificationList
+                    controller: root.controller
                     objectName: "modernPopupNotificationList"
                     model: root.notifications
-                    emptyIconName: "bell.svg"
-                    emptyText: qsTr("No notifications")
+                    emptyIconName: "alert"
+                    emptyText: qsTr("You're all caught up")
                     onItemClicked: item => root.controller.openNotification(item.opensSettings ?? false)
                     onActionTriggered: (activityIndex, actionIndex, actionType) => root.controller.triggerNotificationAction(activityIndex, actionIndex, actionType)
                     onDismissRequested: activityIndex => root.controller.dismissNotification(activityIndex)
@@ -135,23 +146,43 @@ Window {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: ModernStyle.popupBorderWidth
-                color: Style.wizardRowBorder
+                color: ModernStyle.divider
             }
 
             ItemDelegate {
+                id: viewAllButton
                 objectName: "modernPopupViewAllButton"
                 Layout.fillWidth: true
-                horizontalPadding: ModernStyle.padding
+                Layout.margins: ModernStyle.space1
+                horizontalPadding: ModernStyle.space3
+                verticalPadding: ModernStyle.space2 + 2
                 enabled: root.user !== null
                 hoverEnabled: true
                 background: Rectangle {
-                    color: parent.hovered ? Style.listItemHoverBackground : "transparent"
+                    radius: ModernStyle.radius
+                    color: viewAllButton.down ? ModernStyle.pressed : viewAllButton.hovered ? ModernStyle.hover : "transparent"
                 }
-                contentItem: EnforcedPlainTextLabel {
-                    text: qsTr("View all activity")
-                    color: parent.enabled ? Style.accentColor : Style.wizardDisabledText
-                    font.pixelSize: ModernStyle.bodyPixelSize
-                    horizontalAlignment: Text.AlignHCenter
+                contentItem: RowLayout {
+                    spacing: ModernStyle.space2
+
+                    ModernIcon {
+                        name: "history"
+                        size: ModernStyle.smallIconSize
+                        color: viewAllButton.enabled ? ModernStyle.accentText : ModernStyle.textDisabled
+                    }
+
+                    ModernLabel {
+                        Layout.fillWidth: true
+                        text: qsTr("View all activity")
+                        color: viewAllButton.enabled ? ModernStyle.accentText : ModernStyle.textDisabled
+                        font.weight: Font.DemiBold
+                    }
+
+                    ModernIcon {
+                        name: "chevron-right"
+                        size: ModernStyle.smallIconSize
+                        color: viewAllButton.enabled ? ModernStyle.accentText : ModernStyle.textDisabled
+                    }
                 }
                 onClicked: root.controller.openActivities()
             }

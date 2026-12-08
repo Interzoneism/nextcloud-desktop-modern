@@ -6,15 +6,15 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-import Style
 import "."
 
-// Square, flat icon button with a tooltip, used in the popup header and sync bar.
+// Square, flat icon button with a tooltip, used in the popup header and status card.
 AbstractButton {
     id: root
 
     required property string iconName
     required property string toolTipText
+    property color iconColor: ModernStyle.textSecondary
 
     implicitWidth: ModernStyle.iconButtonSize
     implicitHeight: ModernStyle.iconButtonSize
@@ -27,18 +27,15 @@ AbstractButton {
     ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
 
     background: Rectangle {
-        radius: ModernStyle.alertRadius
-        color: root.down || root.hovered || root.visualFocus ? Style.listItemHoverBackground : "transparent"
+        radius: ModernStyle.radius
+        color: root.down ? ModernStyle.pressed : root.hovered || root.visualFocus ? ModernStyle.hover : "transparent"
     }
 
     contentItem: Item {
-        Image {
+        ModernIcon {
             anchors.centerIn: parent
-            width: ModernStyle.iconSize
-            height: ModernStyle.iconSize
-            sourceSize.width: ModernStyle.iconSize
-            sourceSize.height: ModernStyle.iconSize
-            source: ModernStyle.iconSource(root.iconName, Style.wizardPrimaryText)
+            name: root.iconName
+            color: root.hovered ? ModernStyle.textPrimary : root.iconColor
             opacity: root.enabled ? 1 : 0.4
         }
     }
