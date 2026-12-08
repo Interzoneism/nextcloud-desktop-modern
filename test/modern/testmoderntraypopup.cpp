@@ -412,11 +412,19 @@ private Q_SLOTS:
         ensureTrayEngineReady();
         TrayPopupController::prepareQmlEngine(OCC::Systray::instance()->trayEngine());
 
+        struct Row {
+            QString subject, path, objectType, type, icon;
+        };
+        const auto rows = QList<Row>{
+            {u"You changed notes.txt"_s, u"/notes.txt"_s, u"files"_s, u"Activity"_s, u"image://svgimage-custom-color/change.svg"_s},
+            {u"Anna shared a folder"_s, QString(), u"remote_share"_s, u"Notification"_s, u"image://svgimage-custom-color/info.svg"_s},
+            {u"Could not upload clip.mov"_s, u"/clip.mov"_s, u"files"_s, u"File"_s, u"image://svgimage-custom-color/error.svg"_s},
+            {u"Server unreachable"_s, QString(), QString(), u"Sync"_s, u"image://svgimage-custom-color/error.svg"_s},
+        };
         FakeActivityModel model;
-        model.addRow(u"You changed notes.txt"_s, u"/notes.txt"_s, u"files"_s, u"Activity"_s, u"image://svgimage-custom-color/change.svg"_s);
-        model.addRow(u"Anna shared a folder"_s, QString(), u"remote_share"_s, u"Notification"_s, u"image://svgimage-custom-color/info.svg"_s);
-        model.addRow(u"Could not upload clip.mov"_s, u"/clip.mov"_s, u"files"_s, u"File"_s, u"image://svgimage-custom-color/error.svg"_s);
-        model.addRow(u"Server unreachable"_s, QString(), QString(), u"Sync"_s, u"image://svgimage-custom-color/error.svg"_s);
+        for (const auto &row : rows) {
+            model.addRow(row.subject, row.path, row.objectType, row.type, row.icon);
+        }
 
         QQmlComponent component(OCC::Systray::instance()->trayEngine(), QUrl(u"qrc:/qml/src/gui/modern/qml/ActivitiesWindow.qml"_s));
         QVERIFY2(!component.isError(), qPrintable(component.errorString()));
@@ -430,12 +438,19 @@ private Q_SLOTS:
 
         const auto list = window->findChild<QQuickItem *>(u"modernActivityList"_s);
         QVERIFY(list);
-        QTRY_COMPARE(list->property("count").toInt(), 4);
-        for (auto row = 0; row < visibleRows.size(); ++row) {
-            QQuickItem *item = nullptr;
-            QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, row)));
-            QVERIFY(item);
-            QCOMPARE(item->height() > 0, visibleRows.at(row));
+        QTRY_COMPARE(list->property("count").toInt(), rows.size());
+
+        // Delegates are only created for a shown window, so the row filter the delegates bind to is checked directly.
+        for (auto index = 0; index < rows.size(); ++index) {
+            const auto &row = rows.at(index);
+            auto passes = QVariant{};
+            QVERIFY(QMetaObject::invokeMethod(window.get(),
+                                              "passesFilter",
+                                              Q_RETURN_ARG(QVariant, passes),
+                                              Q_ARG(QVariant, row.type),
+                                              Q_ARG(QVariant, row.objectType),
+                                              Q_ARG(QVariant, row.icon)));
+            QVERIFY2(passes.toBool() == visibleRows.at(index), qPrintable(row.subject));
         }
     }
 };
