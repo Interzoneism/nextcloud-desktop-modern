@@ -50,7 +50,10 @@ Segoe UI Variable on Windows and the [Fluent UI System Icons](https://github.com
 - `icons/` holds the monochrome icons. QML draws them in any color through
   `image://modern-icon/<name>/<color>` (`ModernIconProvider`); C++ uses `ModernIconProvider::renderIcon()`.
 - `theme/settingsstyle.cpp` restyles the upstream Settings window from `SettingsDialog::customizeStyle()`:
-  stylesheet, font and navigation and shortcut icons. Its palette mirrors `ModernStyle.qml`.
+  stylesheet, font, navigation and shortcut icons, and the inputs (text fields, spin boxes, dropdowns, check
+  boxes, radio buttons) including the Connection settings dialog. Stylesheets can only draw images from files,
+  so the arrow and checkmark images are rendered in the palette colors into a temporary folder.
+  Its palette mirrors `ModernStyle.qml`.
 - `theme/modernfolderstatusdelegate.cpp` draws the account folder list (rows, progress, conflict and error
   boxes, the add button) through `theme/folderrowpainter.cpp`. It keeps the upstream row heights and button
   positions, so `AccountSettings` click handling is unchanged.

@@ -40,8 +40,12 @@
         <file>icons/bell.svg</file>
         <file>icons/calendar.svg</file>
         <file>icons/chat.svg</file>
+        <file>icons/checkmark.svg</file>
+        <file>icons/chevron-down.svg</file>
         <file>icons/chevron-right.svg</file>
+        <file>icons/chevron-up.svg</file>
         <file>icons/dismiss.svg</file>
+        <file>icons/dot.svg</file>
         <file>icons/file-archive.svg</file>
         <file>icons/file-audio.svg</file>
         <file>icons/file-code.svg</file>

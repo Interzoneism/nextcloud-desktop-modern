@@ -12,11 +12,15 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QDialog>
+#include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
+#include <QLabel>
 #include <QPainter>
 #include <QPixmap>
 #include <QPointer>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -33,6 +37,8 @@ constexpr auto navigationGlyphSize = 20;
 constexpr auto buttonIconSize = 16;
 constexpr auto darkWindowLightnessThreshold = 128;
 constexpr auto iconsAppliedProperty = "modernSettingsIconsHooked";
+constexpr auto controlImageSize = 12;
+constexpr auto highDpiScale = 2;
 
 QString rgba(const QColor &color)
 {
@@ -63,6 +69,19 @@ void applyIcons(QDialog *dialog)
         const auto modernIcon = icon(iconName, color, navigationIconSize, navigationGlyphSize);
         action->setIcon(modernIcon);
         button->setIcon(modernIcon);
+    }
+
+    // Rich text links (such as "Client Push" on the Advanced page) use the label's own link color,
+    // which the stylesheet resets to the system blue.
+    const auto labels = dialog->findChildren<QLabel *>();
+    for (const auto label : labels) {
+        if (label->textFormat() == Qt::PlainText || !label->text().contains(u"<a "_s) || label->palette().color(QPalette::Link) == palette.accentText) {
+            continue;
+        }
+        auto labelPalette = label->palette();
+        labelPalette.setColor(QPalette::Link, palette.accentText);
+        labelPalette.setColor(QPalette::LinkVisited, palette.accentText);
+        label->setPalette(labelPalette);
     }
 
     const auto buttons = dialog->findChildren<QAbstractButton *>();
@@ -145,8 +164,6 @@ QString dialogStyleSheet(const Palette &palette)
 #syncFoldersPanelTitle, #connectionSettingsPanelTitle { font-size: 15px; font-weight: 600; color: %5; padding: 4px 4px 8px 4px; }
 #accountActionsDescription, #fileProviderMaintenanceDescription { color: %6; }
 
-#advancedGroupBox QSpinBox, #updatesGroupBox QComboBox { min-height: 18px; max-height: 20px; }
-
 #startupSeparator, #serverNotificationsSeparator, #chatNotificationsSeparator,
 #callNotificationsSeparator, #existingFolderLimitSeparator,
 #stopExistingFolderNowBigSyncSeparator, #remotePollIntervalSeparator,
@@ -190,6 +207,144 @@ QString dialogStyleSheet(const Palette &palette)
          rgba(palette.textDisabled),
          rgba(palette.hover),
          rgba(palette.pressed));
+}
+
+ControlImages controlImagesFor(const Palette &palette)
+{
+    static QTemporaryDir directory;
+    if (!directory.isValid()) {
+        return {};
+    }
+
+    const auto write = [](const QString &name, const QColor &color) {
+        const auto baseName = u"%1-%2"_s.arg(name, color.name(QColor::HexArgb).mid(1));
+        const auto path = directory.filePath(baseName + u".png"_s);
+        if (!QFileInfo::exists(path)) {
+            const auto size = QSize(controlImageSize, controlImageSize);
+            ModernIconProvider::renderIcon(name, color, size).save(path);
+            ModernIconProvider::renderIcon(name, color, size * highDpiScale).save(directory.filePath(baseName + u"@2x.png"_s));
+        }
+        return QDir::fromNativeSeparators(path);
+    };
+
+    const auto onAccent = QColor(Qt::white);
+    return {
+        .chevronDown = write(u"chevron-down"_s, palette.textSecondary),
+        .chevronUp = write(u"chevron-up"_s, palette.textSecondary),
+        .checkmark = write(u"checkmark"_s, onAccent),
+        .radioDot = write(u"dot"_s, onAccent),
+    };
+}
+
+QString inputStyleSheet(const Palette &palette, const ControlImages &images)
+{
+    // %1 card, %2 border, %3 strong border, %4 accent, %5 text, %6 disabled text, %7 window, %8 hover, %9 selection
+    const auto colors =
+        uR"(
+#Settings QDialog { background: %7; color: %5; }
+
+#proxyGroupBox, #downloadBox, #uploadBox {
+    background: %1;
+    border: 1px solid %2;
+    border-radius: 10px;
+    margin-top: 28px;
+    padding: 8px;
+    font-weight: 600;
+}
+#proxyGroupBox::title, #downloadBox::title, #uploadBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 4px;
+    padding: 0px 0px 6px 0px;
+    color: %5;
+}
+#proxyGroupBox > QWidget, #downloadBox > QWidget, #uploadBox > QWidget { font-weight: 400; }
+
+#Settings QLineEdit, #Settings QSpinBox, #Settings QDoubleSpinBox, #Settings QComboBox {
+    background: %1;
+    color: %5;
+    border: 1px solid %2;
+    border-radius: 6px;
+    padding: 4px 8px;
+    min-height: 20px;
+    selection-background-color: %4;
+}
+#Settings QLineEdit:hover, #Settings QSpinBox:hover, #Settings QDoubleSpinBox:hover, #Settings QComboBox:hover { border-color: %3; }
+#Settings QLineEdit:focus, #Settings QSpinBox:focus, #Settings QDoubleSpinBox:focus, #Settings QComboBox:focus { border-color: %4; }
+#Settings QLineEdit:disabled, #Settings QSpinBox:disabled, #Settings QDoubleSpinBox:disabled, #Settings QComboBox:disabled {
+    background: %7;
+    color: %6;
+}
+#advancedGroupBox QSpinBox, #updatesGroupBox QComboBox { min-height: 20px; max-height: 22px; padding-top: 2px; padding-bottom: 2px; }
+
+#Settings QComboBox { padding-right: 24px; }
+#Settings QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 24px; border: none; }
+#Settings QComboBox QAbstractItemView {
+    background: %1;
+    color: %5;
+    border: 1px solid %2;
+    padding: 4px;
+    outline: 0px;
+    selection-background-color: %9;
+    selection-color: %5;
+}
+
+#Settings QSpinBox, #Settings QDoubleSpinBox { padding-right: 22px; }
+#Settings QSpinBox::up-button, #Settings QDoubleSpinBox::up-button,
+#Settings QSpinBox::down-button, #Settings QDoubleSpinBox::down-button {
+    subcontrol-origin: border;
+    width: 20px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    margin-right: 2px;
+}
+#Settings QSpinBox::up-button, #Settings QDoubleSpinBox::up-button { subcontrol-position: top right; margin-top: 2px; }
+#Settings QSpinBox::down-button, #Settings QDoubleSpinBox::down-button { subcontrol-position: bottom right; margin-bottom: 2px; }
+#Settings QSpinBox::up-button:hover, #Settings QDoubleSpinBox::up-button:hover,
+#Settings QSpinBox::down-button:hover, #Settings QDoubleSpinBox::down-button:hover { background: %8; }
+
+#Settings QCheckBox, #Settings QRadioButton { spacing: 8px; color: %5; }
+#Settings QCheckBox:disabled, #Settings QRadioButton:disabled { color: %6; }
+#Settings QCheckBox::indicator, #Settings QRadioButton::indicator {
+    width: 16px;
+    height: 16px;
+    background: %1;
+    border: 1px solid %3;
+}
+#Settings QCheckBox::indicator { border-radius: 4px; }
+#Settings QRadioButton::indicator { border-radius: 9px; }
+#Settings QCheckBox::indicator:hover, #Settings QRadioButton::indicator:hover { border-color: %4; }
+#Settings QCheckBox::indicator:checked, #Settings QRadioButton::indicator:checked { background: %4; border-color: %4; }
+#Settings QCheckBox::indicator:disabled, #Settings QRadioButton::indicator:disabled { background: %7; border-color: %2; }
+)"_s.arg(rgba(palette.card),
+         rgba(palette.border),
+         rgba(palette.textDisabled),
+         rgba(palette.accent),
+         rgba(palette.text),
+         rgba(palette.textDisabled),
+         rgba(palette.window),
+         rgba(palette.hover),
+         rgba(palette.accentSoft));
+
+    if (images.chevronDown.isEmpty()) {
+        return colors;
+    }
+
+    // %1 chevron down, %2 chevron up, %3 checkmark, %4 radio dot
+    const auto arrows =
+        uR"(
+#Settings QComboBox::down-arrow, #Settings QSpinBox::down-arrow, #Settings QDoubleSpinBox::down-arrow {
+    image: url("%1");
+    width: 12px;
+    height: 12px;
+}
+#Settings QSpinBox::up-arrow, #Settings QDoubleSpinBox::up-arrow { image: url("%2"); width: 12px; height: 12px; }
+#Settings QCheckBox::indicator:checked { image: url("%3"); }
+#Settings QRadioButton::indicator:checked { image: url("%4"); }
+)"_s.arg(images.chevronDown, images.chevronUp, images.checkmark, images.radioDot);
+
+    return colors + arrows;
 }
 
 QString navigationStyleSheet(const Palette &palette)
@@ -271,7 +426,8 @@ void apply(QDialog *dialog)
     dialog->setFont(font);
 #endif
 
-    dialog->setStyleSheet(dialogStyleSheet(palette));
+    dialog->setStyleSheet(dialogStyleSheet(palette) + inputStyleSheet(palette, controlImagesFor(palette)));
+
     const auto toolBars = dialog->findChildren<QToolBar *>();
     for (const auto toolBar : toolBars) {
         toolBar->setStyleSheet(navigationStyleSheet(palette));

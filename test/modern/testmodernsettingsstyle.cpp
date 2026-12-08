@@ -8,13 +8,15 @@
 #include "modern/theme/settingsstyle.h"
 
 #include <QApplication>
+#include <QFileInfo>
+#include <QImage>
 #include <QPainter>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
 using namespace OCC::Modern;
 
-class TestModernFolderRow : public QObject
+class TestModernSettingsStyle : public QObject
 {
     Q_OBJECT
 
@@ -48,6 +50,38 @@ class TestModernFolderRow : public QObject
     }
 
 private Q_SLOTS:
+    void initTestCase()
+    {
+        Q_INIT_RESOURCE(modern);
+    }
+
+    void controlImagesAreWrittenInBothScales()
+    {
+        const auto palette = SettingsStyle::paletteFor(QApplication::palette(), QColor(u"#0082c9"_s));
+        const auto images = SettingsStyle::controlImagesFor(palette);
+        for (const auto &path : {images.chevronDown, images.chevronUp, images.checkmark, images.radioDot}) {
+            QVERIFY2(QFileInfo::exists(path), qPrintable(path));
+            const QString highDpiPath = path.chopped(4) + u"@2x.png"_s;
+            QVERIFY2(QFileInfo::exists(highDpiPath), qPrintable(highDpiPath));
+            QCOMPARE(QImage(highDpiPath).size(), QImage(path).size() * 2);
+        }
+    }
+
+    void inputStyleSheetUsesAccentAndImages()
+    {
+        const auto palette = SettingsStyle::paletteFor(QApplication::palette(), QColor(u"#0082c9"_s));
+        const auto images = SettingsStyle::controlImagesFor(palette);
+        const auto styleSheet = SettingsStyle::inputStyleSheet(palette, images);
+        QVERIFY(styleSheet.contains(u"rgba(0, 130, 201, 255)"_s));
+        QVERIFY(styleSheet.contains(images.checkmark));
+        QVERIFY(styleSheet.contains(u"QSpinBox::up-arrow"_s));
+
+        // Without images the colors still apply, and no empty url() is written.
+        const auto withoutImages = SettingsStyle::inputStyleSheet(palette, {});
+        QVERIFY(withoutImages.contains(u"QCheckBox::indicator:checked"_s));
+        QVERIFY(!withoutImages.contains(u"url("_s));
+    }
+
     void heightMatchesUpstreamDelegate()
     {
         const auto font = QApplication::font();
@@ -92,5 +126,5 @@ private Q_SLOTS:
     }
 };
 
-QTEST_MAIN(TestModernFolderRow)
-#include "testmodernfolderrow.moc"
+QTEST_MAIN(TestModernSettingsStyle)
+#include "testmodernsettingsstyle.moc"

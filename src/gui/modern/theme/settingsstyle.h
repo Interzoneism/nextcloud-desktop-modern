@@ -36,6 +36,20 @@ struct Palette {
 
 /// Stylesheet for the settings dialog: soft navigation, rounded cards and buttons.
 [[nodiscard]] QString dialogStyleSheet(const Palette &palette);
+/// Image files for the input controls; stylesheets can only draw images from files.
+struct ControlImages {
+    QString chevronDown;
+    QString chevronUp;
+    QString checkmark;
+    QString radioDot;
+};
+
+/// Writes the control images in the palette colors (1x and @2x) to a folder that lives as long as the app.
+[[nodiscard]] ControlImages controlImagesFor(const Palette &palette);
+
+/// Stylesheet for inputs: line edits, spin boxes, combo boxes, check boxes and radio buttons.
+[[nodiscard]] QString inputStyleSheet(const Palette &palette, const ControlImages &images);
+
 /// Stylesheet for the navigation toolbar; it replaces the upstream toolbar stylesheet.
 [[nodiscard]] QString navigationStyleSheet(const Palette &palette);
 
