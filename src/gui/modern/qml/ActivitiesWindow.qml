@@ -36,7 +36,7 @@ ApplicationWindow {
     color: ModernStyle.windowBackground
 
     Shortcut {
-        sequences: [StandardKey.Cancel]
+        sequences: [StandardKey.Close, StandardKey.Cancel]
         onActivated: root.close()
     }
 
