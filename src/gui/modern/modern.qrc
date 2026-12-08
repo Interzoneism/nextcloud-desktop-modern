@@ -29,6 +29,7 @@
         <file alias="src/gui/modern/qml/TrayPopup.qml">qml/TrayPopup.qml</file>
     </qresource>
     <qresource prefix="/modern">
+        <file>icons/add.svg</file>
         <file>icons/alert-off.svg</file>
         <file>icons/alert.svg</file>
         <file>icons/badge-add.svg</file>

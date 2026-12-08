@@ -51,6 +51,9 @@ Segoe UI Variable on Windows and the [Fluent UI System Icons](https://github.com
   `image://modern-icon/<name>/<color>` (`ModernIconProvider`); C++ uses `ModernIconProvider::renderIcon()`.
 - `theme/settingsstyle.cpp` restyles the upstream Settings window from `SettingsDialog::customizeStyle()`:
   stylesheet, font and navigation and shortcut icons. Its palette mirrors `ModernStyle.qml`.
+- `theme/modernfolderstatusdelegate.cpp` draws the account folder list (rows, progress, conflict and error
+  boxes, the add button) through `theme/folderrowpainter.cpp`. It keeps the upstream row heights and button
+  positions, so `AccountSettings` click handling is unchanged.
 
 To add an icon, copy the 20 px (or 16 px for badges) SVG from `@fluentui/svg-icons` into `icons/` under a
 descriptive name and list it in `modern.qrc`.

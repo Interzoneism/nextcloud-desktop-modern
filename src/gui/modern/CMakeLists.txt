@@ -25,6 +25,10 @@ if(NC_MODERN_UI)
         ${modern_SOURCE_DIR}/theme/moderniconprovider.cpp
         ${modern_SOURCE_DIR}/theme/settingsstyle.h
         ${modern_SOURCE_DIR}/theme/settingsstyle.cpp
+        ${modern_SOURCE_DIR}/theme/folderrowpainter.h
+        ${modern_SOURCE_DIR}/theme/folderrowpainter.cpp
+        ${modern_SOURCE_DIR}/theme/modernfolderstatusdelegate.h
+        ${modern_SOURCE_DIR}/theme/modernfolderstatusdelegate.cpp
     )
 
     if(WIN32)

@@ -17,6 +17,9 @@
 #include "folderwizard.h"
 #include "folderstatusmodel.h"
 #include "folderstatusdelegate.h"
+#ifdef NC_MODERN_UI
+#include "modern/theme/modernfolderstatusdelegate.h"
+#endif
 #include "common/utility.h"
 #include "guiutility.h"
 #include "application.h"
@@ -194,7 +197,11 @@ AccountSettings::AccountSettings(AccountState *accountState, QWidget *parent)
 
     _model->setAccountState(_accountState);
     _model->setParent(this);
+#ifdef NC_MODERN_UI
+    const auto delegate = new Modern::ModernFolderStatusDelegate;
+#else
     const auto delegate = new FolderStatusDelegate;
+#endif
     delegate->setParent(this);
 
     _ui->syncFoldersPanelContents->setAutoFillBackground(false);

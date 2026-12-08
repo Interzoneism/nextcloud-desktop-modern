@@ -1,0 +1,96 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "folderstatusdelegate.h"
+#include "modern/theme/folderrowpainter.h"
+#include "modern/theme/settingsstyle.h"
+
+#include <QApplication>
+#include <QPainter>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace OCC::Modern;
+
+class TestModernFolderRow : public QObject
+{
+    Q_OBJECT
+
+    static int countPixelsNear(const QImage &image, const QColor &color)
+    {
+        auto count = 0;
+        for (auto y = 0; y < image.height(); ++y) {
+            for (auto x = 0; x < image.width(); ++x) {
+                const auto pixel = image.pixelColor(x, y);
+                if (qAbs(pixel.red() - color.red()) <= 2 && qAbs(pixel.green() - color.green()) <= 2 && qAbs(pixel.blue() - color.blue()) <= 2) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+
+    static QImage paintRow(const FolderRowPainter::RootFolderRow &row, const SettingsStyle::Palette &palette, int height)
+    {
+        auto image = QImage(QSize(600, height), QImage::Format_ARGB32);
+        image.fill(palette.card);
+        QPainter painter(&image);
+        auto option = QStyleOptionViewItem{};
+        option.rect = image.rect();
+        option.font = QApplication::font();
+        option.direction = Qt::LeftToRight;
+        const auto optionsRect = OCC::FolderStatusDelegate::optionsButtonRect(option.rect, option.direction);
+        FolderRowPainter::paintRootFolder(&painter, option, row, optionsRect, false, palette);
+        painter.end();
+        return image;
+    }
+
+private Q_SLOTS:
+    void heightMatchesUpstreamDelegate()
+    {
+        const auto font = QApplication::font();
+        auto aliasFont = font;
+        aliasFont.setBold(true);
+        aliasFont.setPointSize(font.pointSize() + 2);
+        QCOMPARE(FolderRowPainter::rootFolderHeightWithoutMessages(font),
+                 OCC::FolderStatusDelegate::rootFolderHeightWithoutErrors(QFontMetrics(font), QFontMetrics(aliasFont)));
+    }
+
+    void paintsProgressInAccentColor()
+    {
+        const auto palette = SettingsStyle::paletteFor(QApplication::palette(), QColor(u"#0082c9"_s));
+        auto row = FolderRowPainter::RootFolderRow{};
+        row.alias = u"Nextcloud"_s;
+        row.localPath = u"C:/Users/Test/Nextcloud"_s;
+        row.overallPercent = 50;
+        row.overallProgress = u"Syncing"_s;
+        row.itemProgress = u"file.txt"_s;
+
+        const auto font = QApplication::font();
+        const auto image = paintRow(row, palette, FolderRowPainter::rootFolderHeightWithoutMessages(font));
+        QVERIFY(countPixelsNear(image, palette.accent) > 0);
+    }
+
+    void paintsErrorBoxBelowRow()
+    {
+        const auto palette = SettingsStyle::paletteFor(QApplication::palette(), QColor(u"#0082c9"_s));
+        auto row = FolderRowPainter::RootFolderRow{};
+        row.alias = u"Photos"_s;
+        row.syncText = u"Synced"_s;
+        row.localPath = u"C:/Users/Test/Photos"_s;
+        row.errors = {u"The file is locked by another program."_s};
+
+        const auto font = QApplication::font();
+        const auto baseHeight = FolderRowPainter::rootFolderHeightWithoutMessages(font);
+        const auto image = paintRow(row, palette, baseHeight + 6 * QFontMetrics(font).height());
+
+        // Below the row itself something other than the card color is drawn: the tinted error box.
+        const auto messageArea = image.copy(0, baseHeight, image.width(), image.height() - baseHeight);
+        QVERIFY(countPixelsNear(messageArea, palette.card) < messageArea.width() * messageArea.height());
+    }
+};
+
+QTEST_MAIN(TestModernFolderRow)
+#include "testmodernfolderrow.moc"
