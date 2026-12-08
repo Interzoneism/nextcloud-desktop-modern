@@ -1480,9 +1480,7 @@ private Q_SLOTS:
 
         QVERIFY(dbRecord(fakeFolder, directory).isValid());
 
-        auto syncOptions = fakeFolder.syncEngine().syncOptions();
-        syncOptions._moveFilesToTrash = true;
-        fakeFolder.syncEngine().setSyncOptions(syncOptions);
+        LocalDeletion::setRecycleBinEnabled(true);
 
         auto completed = ItemCompletedSpy{fakeFolder};
         fakeFolder.remoteModifier().remove(directory);
@@ -1756,7 +1754,7 @@ private Q_SLOTS:
         QCOMPARE(fakeFolder.currentRemoteState(), fakeFolder.currentLocalState());
     }
 
-    void testSyncFolderNewDeleteConflictExpectDeletion()
+    void testSyncFolderNewDeleteConflictKeepsNewLocalFiles()
     {
         QSKIP("folders on-demand breaks existing tests");
 
@@ -1780,10 +1778,14 @@ private Q_SLOTS:
         fakeFolder.localModifier().insert("directory/file4");
         fakeFolder.localModifier().insert("directory/subdir/fileTxt4.txt");
 
-        QVERIFY(!fakeFolder.syncOnce());
         QVERIFY(fakeFolder.syncOnce());
-        const auto directoryItem = fakeFolder.remoteModifier().find("directory");
-        QCOMPARE(directoryItem, nullptr);
+        // Files never uploaded are kept and restore their folders on the server.
+        QVERIFY(fakeFolder.remoteModifier().find("directory/file4"));
+        QVERIFY(fakeFolder.remoteModifier().find("directory/subdir/fileTxt4.txt"));
+        QVERIFY(fakeFolder.remoteModifier().find("directory/subFolder"));
+        QCOMPARE(fakeFolder.remoteModifier().find("directory/file1"), nullptr);
+        QCOMPARE(fakeFolder.currentLocalState().find("directory/file1"), nullptr);
+        QCOMPARE(fakeFolder.currentLocalState().find("directory/subdir/fileTxt1.txt"), nullptr);
     }
 
     void syncFoldersOnDemand()

@@ -436,61 +436,49 @@ void OwncloudPropagator::resetDelayedUploadTasks()
 
 void OwncloudPropagator::adjustDeletedFoldersWithNewChildren(SyncFileItemVector &items)
 {
-    /* 
-       process each item that is new and is a directory and make sure every parent in its tree has the instruction CSYNC_INSTRUCTION_NEW
-       instead of CSYNC_INSTRUCTION_REMOVE
-       NOTE: We are iterating backwards to take advantage of optimization later, when searching for the parent of current it
-    */
-    for (auto it = std::crbegin(items); it != std::crend(items); ++it) {
-        if ((*it)->_instruction != CSYNC_INSTRUCTION_NEW || (*it)->_direction != SyncFileItem::Up || !(*it)->isDirectory() || (*it)->_file == QStringLiteral("/")) {
-            continue;
+    QHash<QString, SyncFileItemPtr> removedFolders;
+    for (const auto &item : std::as_const(items)) {
+        if (item->isDirectory() && item->_instruction == CSYNC_INSTRUCTION_REMOVE && item->_direction == SyncFileItem::Down) {
+            removedFolders.insert(item->_file, item);
         }
-
-        // #1 get root folder name for the current item that we need to reupload
-        const auto folderPathSplit = (*it)->_file.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-        if (folderPathSplit.isEmpty()) {
-            continue;
-        }
-        const auto itemRootFolderName = folderPathSplit.first();
-        if (itemRootFolderName.isEmpty()) {
-            continue;
-        }
-        // #2 iterate backwards (for optimization) and find the root folder by name
-        const auto itemRootFolderReverseIt = std::find_if(it, std::crend(items), [&itemRootFolderName](const auto &currentItem) {
-            return currentItem->_file == itemRootFolderName;
-        });
-
-        if (itemRootFolderReverseIt == std::rend(items)) {
-            continue;
-        }
-
-        // #3 convert reverse iterator to normal iterator
-        const auto itemFolderIt = (itemRootFolderReverseIt + 1).base();
-
-        // #4 if the root folder is set to be removed, then we will need to fix this by reuploading every folder in
-        // the tree, including the root
-        if (itemFolderIt == std::end(items)) {
-            continue;
-        }
-
-        auto nextFolderInTreeIt = itemFolderIt;
-        do {
-            // #5 Iterate forward from the CSYNC_INSTRUCTION_NEW folder's root, and make sure every folder in it's tree is set to CSYNC_INSTRUCTION_NEW
-            if ((*nextFolderInTreeIt)->isDirectory()
-                && (*nextFolderInTreeIt)->_instruction == CSYNC_INSTRUCTION_REMOVE
-                && (*nextFolderInTreeIt)->_direction == SyncFileItem::Down
-                && (*it)->_file.startsWith(QString((*nextFolderInTreeIt)->_file) + QLatin1Char('/'))) {
-
-                qCWarning(lcPropagator) << "WARNING: New directory to upload " << (*it)->_file
-                    << "is in the removed directories tree " << (*nextFolderInTreeIt)->_file
-                    << " This should not happen! But, we are going to reupload the entire folder structure.";
-
-                (*nextFolderInTreeIt)->_instruction = CSYNC_INSTRUCTION_NEW;
-                (*nextFolderInTreeIt)->_direction = SyncFileItem::Up;
-            }
-            ++nextFolderInTreeIt;
-        } while (nextFolderInTreeIt != std::end(items) && (*nextFolderInTreeIt)->_file != (*it)->_file);
     }
+    if (removedFolders.isEmpty()) {
+        return;
+    }
+
+    for (const auto &item : std::as_const(items)) {
+        const auto bringsLocalData = item->_direction == SyncFileItem::Up
+            && (item->_instruction == CSYNC_INSTRUCTION_NEW || item->_instruction == CSYNC_INSTRUCTION_SYNC
+                || item->_instruction == CSYNC_INSTRUCTION_TYPE_CHANGE || item->_instruction == CSYNC_INSTRUCTION_RENAME);
+        if (!bringsLocalData) {
+            continue;
+        }
+
+        auto folder = item->destination();
+        for (auto slash = folder.lastIndexOf(u'/'); slash > 0; slash = folder.lastIndexOf(u'/')) {
+            folder.truncate(slash);
+            const auto removedFolder = removedFolders.find(folder);
+            if (removedFolder == removedFolders.end()) {
+                continue;
+            }
+            const auto &folderItem = removedFolder.value();
+            qCWarning(lcPropagator) << "Uploading" << folderItem->_file << "again instead of removing it, it contains the local change" << item->destination();
+            folderItem->_instruction = CSYNC_INSTRUCTION_NEW;
+            folderItem->_direction = SyncFileItem::Up;
+            folderItem->_type = ItemTypeDirectory;
+            removedFolders.erase(removedFolder);
+        }
+    }
+}
+
+void OwncloudPropagator::setDisposableLocalItemCheck(std::function<bool(const QString &relativePath, bool isDirectory)> check)
+{
+    _isDisposableLocalItem = std::move(check);
+}
+
+bool OwncloudPropagator::isDisposableLocalItem(const QString &relativePath, const bool isDirectory) const
+{
+    return _isDisposableLocalItem && _isDisposableLocalItem(relativePath, isDirectory);
 }
 
 qint64 OwncloudPropagator::smallFileSize()
@@ -562,10 +550,6 @@ void OwncloudPropagator::start(SyncFileItemVector &&items)
                 // aborted while uploading this directory (which is now removed).  We can ignore it.
 
                 // increase the number of subjobs that would be there.
-                if (item->_wantsSpecificActions == SyncFileItem::SynchronizationOptions::MoveToClientTrashBin) {
-                    qCInfo(lcPropagator()) << "special handling for delete/new conflict";
-                    delDirJob->willDeleteItemToClientTrashBin(item);
-                }
                 if (delDirJob) {
                     delDirJob->increaseAffectedCount();
                 }
@@ -1404,16 +1388,6 @@ PropagateDirectory::PropagateDirectory(OwncloudPropagator *propagator, const Syn
         _firstJob->setAssociatedComposite(&_subJobs);
     }
     connect(&_subJobs, &PropagatorJob::finished, this, &PropagateDirectory::slotSubJobsFinished);
-}
-
-void PropagateDirectory::willDeleteItemToClientTrashBin(const SyncFileItemPtr &item)
-{
-    auto deleteFolderJob = dynamic_cast<PropagateLocalRemove*>(_firstJob.get());
-    if (!deleteFolderJob) {
-        return;
-    }
-
-    deleteFolderJob->willDeleteItemToClientTrashBin(propagator()->fullLocalPath(item->_file));
 }
 
 PropagatorJob::JobParallelism PropagateDirectory::parallelism() const

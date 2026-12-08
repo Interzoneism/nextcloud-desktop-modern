@@ -17,6 +17,7 @@
 #include "creds/abstractcredentials.h"
 #include "csync_exclude.h"
 #include "filesystem.h"
+#include "localdeletion.h"
 #include "logger.h"
 #include "syncengine.h"
 #include "testhelper.h"
@@ -452,6 +453,7 @@ public:
     QByteArray _body;
 
     QMap<QNetworkRequest::KnownHeaders, QByteArray> _additionalHeaders;
+    int _httpStatusCode = 200;
 
     static const int defaultDelay = 10;
 };
@@ -641,6 +643,7 @@ public:
 class FakeFolder
 {
     QTemporaryDir _tempDir;
+    QTemporaryDir _backupDir;
     QString _tempDirLocalPath;
     QString _remotePath;
     DiskFileModifier _localModifier;
@@ -690,6 +693,9 @@ public:
     }
 
     [[nodiscard]] QString localPath() const;
+
+    /** @brief Where an item removed by today's sync is kept when the Recycle Bin is not used. */
+    [[nodiscard]] QString backupPathOf(const QString &relativePath) const;
 
     void scheduleSync();
 

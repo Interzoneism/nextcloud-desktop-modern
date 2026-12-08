@@ -13,6 +13,7 @@
 #include "common/utility.h"
 #include "gui/sharepermissions.h"
 #include "httplogger.h"
+#include "syncactionlog.h"
 
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -1066,7 +1067,7 @@ FakePayloadReply::FakePayloadReply(
 
 void FakePayloadReply::respond()
 {
-    setAttribute(QNetworkRequest::HttpStatusCodeAttribute, 200);
+    setAttribute(QNetworkRequest::HttpStatusCodeAttribute, _httpStatusCode);
     setHeader(QNetworkRequest::ContentLengthHeader, _body.size());
     for (auto it = _additionalHeaders.constKeyValueBegin(); it != _additionalHeaders.constKeyValueEnd(); ++it) {
         setHeader(it->first, it->second);
@@ -1296,6 +1297,10 @@ FakeFolder::FakeFolder(const FileInfo &fileTemplate, const OCC::Optional<FileInf
     OCC::SyncEngine::minimumFileAgeForUpload = std::chrono::milliseconds(0);
     OCC::Logger::instance()->setLogFile(QStringLiteral("-"));
     OCC::Logger::instance()->addLogRule({ QStringLiteral("sync.httplogger=true") });
+    // Never touch the real Recycle Bin or the user's data folders from tests.
+    OCC::LocalDeletion::setRecycleBinEnabled(false);
+    OCC::LocalDeletion::setBackupDirectory(QDir(_backupDir.path()).filePath(QStringLiteral("backup")));
+    OCC::SyncActionLog::setDirectory(QDir(_backupDir.path()).filePath(QStringLiteral("sync-actions")));
 
     QDir rootDir { _tempDirLocalPath };
     qDebug() << "FakeFolder operating on" << rootDir;
@@ -1457,6 +1462,12 @@ FileInfo FakeFolder::currentLocalState()
     fromDisk(rootDir, rootTemplate);
     rootTemplate.fixupParentPathRecursively();
     return rootTemplate;
+}
+
+QString FakeFolder::backupPathOf(const QString &relativePath) const
+{
+    return QDir(OCC::LocalDeletion::backupDirectory())
+        .filePath(QDate::currentDate().toString(Qt::ISODate) + QLatin1Char('/') + QDir(localPath()).dirName() + QLatin1Char('/') + relativePath);
 }
 
 QString FakeFolder::localPath() const

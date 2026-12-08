@@ -15,7 +15,9 @@ namespace OCC::Modern
  *
  * The diagnostics folder defaults to `<GenericDataLocation>/<APPLICATION_NAME>/diagnostics`
  * (`%LOCALAPPDATA%\Nextcloud\diagnostics` on Windows) and can be overridden with the
- * environment variable `NC_DIAGNOSTICS_DIR`.
+ * environment variable `NC_DIAGNOSTICS_DIR`. It also holds `sync-actions.jsonl`, the record of
+ * every item a sync removed (see SyncActionLog). Items the Recycle Bin refuses are kept next to
+ * it in `deleted-by-sync`.
  */
 class Diagnostics
 {

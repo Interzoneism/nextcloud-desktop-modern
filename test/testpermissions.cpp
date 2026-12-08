@@ -222,9 +222,7 @@ private Q_SLOTS:
 
         FakeFolder fakeFolder{ FileInfo() };
 
-        auto syncOptions = fakeFolder.syncEngine().syncOptions();
-        syncOptions._moveFilesToTrash = moveToTrashEnabled;
-        fakeFolder.syncEngine().setSyncOptions(syncOptions);
+        LocalDeletion::setRecycleBinEnabled(moveToTrashEnabled);
 
         QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
 

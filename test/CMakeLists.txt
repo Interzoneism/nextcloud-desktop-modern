@@ -8,6 +8,11 @@ include(nextcloud_add_test.cmake)
 
 set(CMAKE_AUTOMOC TRUE)
 
+if(NC_MODERN_UI)
+    # Tests of upstream code that the modern build changes check the modern behaviour.
+    add_compile_definitions(NC_MODERN_UI)
+endif()
+
 find_package(Qt${QT_VERSION_MAJOR}Core5Compat ${REQUIRED_QT_VERSION} CONFIG QUIET)
 find_package(Qt${QT_VERSION_MAJOR} OPTIONAL_COMPONENTS HttpServer CONFIG QUIET)
 find_package(Qt${QT_VERSION_MAJOR} ${REQUIRED_QT_VERSION} REQUIRED COMPONENTS QuickTest)
@@ -75,6 +80,7 @@ add_dependencies(SyncVirtualFilesTest nextcloudsync_vfs_suffix)
 
 nextcloud_add_test(SyncMove)
 nextcloud_add_test(SyncDelete)
+nextcloud_add_test(SyncSafety)
 nextcloud_add_test(SyncConflict)
 nextcloud_add_test(SyncFileStatusTracker)
 nextcloud_add_test(Download)

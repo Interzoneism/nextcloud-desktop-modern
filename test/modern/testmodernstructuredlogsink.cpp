@@ -230,6 +230,7 @@ private Q_SLOTS:
     {
         const auto categories = StructuredLogSink::defaultInfoCategories();
         QVERIFY(categories.contains(u"nextcloud.gui.application"_s));
+        QVERIFY(categories.contains(u"nextcloud.sync.safety"_s));
         for (const auto &category : categories) {
             QVERIFY(!u"nextcloud.sync.discovery"_s.startsWith(category));
         }

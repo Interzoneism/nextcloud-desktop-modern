@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "localdeletion.h"
 #include "owncloudpropagator.h"
 #include <QFile>
 
@@ -33,7 +34,11 @@ constexpr auto checksumRecalculateOnServerHeaderC = "X-Recalculate-Hash";
 }
 
 /**
- * @brief Declaration of the other propagation jobs
+ * @brief Removes a local item that was removed on the server.
+ *
+ * Nothing is deleted permanently: items go to the Recycle Bin or the backup folder, see
+ * LocalDeletion::preserve(). A file that changed since the last sync is kept, and so is a
+ * folder that contains items that were never synced; both are uploaded again by the next sync.
  * @ingroup libsync
  */
 class PropagateLocalRemove : public PropagateItemJob
@@ -45,19 +50,18 @@ public:
     {
     }
 
-    void willDeleteItemToClientTrashBin(const QString &itemFilePath)
-    {
-        _deleteToClientTrashBin.insert(itemFilePath);
-    }
-
     void start() override;
 
 private:
-    bool removeRecursively(const QString &path);
-
-    QSet<QString> _deleteToClientTrashBin;
-
-    bool _moveToTrash = false;
+    [[nodiscard]] QString syncFolderName() const;
+    [[nodiscard]] bool isDisposable(const QString &relativePath, bool isDirectory) const;
+    [[nodiscard]] LocalDeletion::Result removeItem(const QString &relativePath);
+    /** Removes an item; a folder that cannot go in one piece is emptied item by item and keeps what cannot be moved. */
+    void removeTree(const QString &relativePath, QStringList *failures);
+    void logAction(const QString &path, const LocalDeletion::Result &result, const QString &outcome) const;
+    void removeFile(const QString &filename);
+    void removeFolder();
+    void finishRemoval();
 };
 
 /**

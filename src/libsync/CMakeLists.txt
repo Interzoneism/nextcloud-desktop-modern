@@ -18,6 +18,8 @@ endif()
 if (WIN32)
   list(APPEND OS_SPECIFIC_LINK_LIBRARIES
     Crypt32
+    Ole32
+    Shell32
   )
 endif()
 
@@ -84,6 +86,12 @@ set(libsync_SRCS
     progressdispatcher.cpp
     propagatorjobs.h
     propagatorjobs.cpp
+    deletionverifier.h
+    deletionverifier.cpp
+    localdeletion.h
+    localdeletion.cpp
+    syncactionlog.h
+    syncactionlog.cpp
     propagatedownload.h
     propagatedownload.cpp
     propagateupload.h

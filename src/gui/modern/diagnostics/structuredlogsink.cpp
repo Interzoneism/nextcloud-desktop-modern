@@ -58,6 +58,7 @@ QStringList StructuredLogSink::defaultInfoCategories()
         u"nextcloud.gui.updater"_s,
         u"nextcloud.gui.networkinformation"_s,
         u"nextcloud.sync.connectionvalidator"_s,
+        u"nextcloud.sync.safety"_s,
     };
 }
 

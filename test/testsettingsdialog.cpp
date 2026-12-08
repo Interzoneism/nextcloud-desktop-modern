@@ -198,6 +198,14 @@ private Q_SLOTS:
         QVERIFY(label);
         QVERIFY(!label->text().isEmpty());
 
+#ifdef NC_MODERN_UI
+        // Removed files always go to the Recycle Bin, so the setting is hidden.
+        moveToTrashSwitch->setChecked(true);
+        QVERIFY(moveToTrashSwitch->isHidden());
+        QVERIFY(banner->isHidden());
+        return;
+#endif
+
         moveToTrashSwitch->setChecked(true);
         QVERIFY(banner->isHidden());
 

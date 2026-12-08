@@ -260,6 +260,14 @@ private:
 
     [[nodiscard]] bool checkNewDeleteConflict(const SyncFileItemPtr &item) const;
 
+    /**
+     * @brief Whether the local file is another file than the synced one at the same path.
+     *
+     * Name, size and time can match by chance, for example when a copy of a deleted file is put
+     * back; a different inode shows that the file was replaced.
+     */
+    [[nodiscard]] static bool isReplacedLocalFile(const SyncJournalFileRecord &dbEntry, const LocalInfo &localEntry);
+
     QueryMode _queryServer = QueryMode::NormalQuery;
     QueryMode _queryLocal = QueryMode::NormalQuery;
 
