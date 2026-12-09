@@ -319,6 +319,12 @@ QColor Capabilities::serverTextColor() const
     return themingMap.contains("color-text") ? QColor(themingMap["color-text"].toString()) : QColor();
 }
 
+QUrl Capabilities::serverLogo() const
+{
+    const auto themingMap = serverThemingMap();
+    return themingMap.contains("logo") ? QUrl(themingMap["logo"].toString()) : QUrl();
+}
+
 QMap<QString, QVariant> Capabilities::serverThemingMap() const
 {
     if (!_capabilities.contains("theming")) {

@@ -20,14 +20,49 @@ folder. Both clients share the same account settings, so quit the official clien
 A left click on the tray icon opens a frameless popup next to the icon instead of the upstream menu
 (Windows and Linux; macOS keeps its native popup). It shows:
 
-- the current account with buttons to open the local folder and the web interface,
+- the account avatar (hover for the user name) next to the server's theming logo on its brand color, with the
+  server address below, and buttons to open the local folder and the web interface,
 - the overall sync state with progress and pause or resume,
 - a banner when the account needs attention (sync errors, conflicts, terms of service),
-- a **Recent** tab with the latest file changes and a **Notifications** tab with server notifications,
+- a **Recent** tab with the latest file changes and a **Notifications** tab with server notifications; both are
+  fetched when the popup opens, and a right click on a row offers Open, Show in File Explorer and Open in browser
+  where the file exists locally or has a web link,
 - a cog menu with Settings, all activity, the log folder, Help and Quit.
 
 `TrayPopupController` owns the window and its actions; `TrayPopupGeometry` places it on the taskbar side
 of the icon. The popup closes when it loses focus or on Escape.
+
+## Activity window (`qml/ActivitiesWindow.qml`)
+
+"View all activity" opens a window in the same design: account header, sync status card, filter chips
+(All, Files, Notifications, Problems) and the full activity list with action buttons, dismiss and the same
+right-click menu as the popup. It replaces the upstream window through the hook in `Systray::showActivitiesWindow()`
+and receives the same initial properties plus the `TrayPopupController`.
+
+## Look and feel (`theme/`, `qml/ModernStyle.qml`, `icons/`)
+
+The popup and the Settings window share one design: neutral surfaces, rounded cards, a 4 px spacing grid,
+Segoe UI Variable on Windows and the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
+(MIT). The accent color is the server's theme color in the popup and the Nextcloud blue in Settings.
+
+- `qml/ModernStyle.qml` holds the design tokens (light and dark palette, type scale, spacing, radii) and picks the
+  file-type tile and change badge of a Recent row from the file name.
+- `icons/` holds the monochrome icons. QML draws them in any color through
+  `image://modern-icon/<name>/<color>` (`ModernIconProvider`); C++ uses `ModernIconProvider::renderIcon()`.
+- `theme/settingsstyle.cpp` restyles the upstream Settings window from `SettingsDialog::customizeStyle()`:
+  stylesheet, font, navigation and shortcut icons, and the inputs (text fields, spin boxes, dropdowns, check
+  boxes, radio buttons) including the Connection settings dialog. Stylesheets can only draw images from files,
+  so the arrow and checkmark images are rendered in the palette colors into a temporary folder.
+  Its palette mirrors `ModernStyle.qml`.
+- `theme/dialogstyle.cpp` gives every other dialog (conflicts, ignored files, SSL errors, message boxes) the same
+  buttons, inputs and tables. An application event filter applies it when a dialog is shown, so no dialog needs
+  its own hook; the Settings dialog styles itself and is skipped.
+- `theme/modernfolderstatusdelegate.cpp` draws the account folder list (rows, progress, conflict and error
+  boxes, the add button) through `theme/folderrowpainter.cpp`. It keeps the upstream row heights and button
+  positions, so `AccountSettings` click handling is unchanged.
+
+To add an icon, copy the 20 px (or 16 px for badges) SVG from `@fluentui/svg-icons` into `icons/` under a
+descriptive name and list it in `modern.qrc`.
 
 ## Diagnostics (`diagnostics/`)
 

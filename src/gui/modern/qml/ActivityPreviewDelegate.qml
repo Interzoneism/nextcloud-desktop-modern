@@ -7,8 +7,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-import Style
-import "../../tray"
 import "."
 
 // One row of the Recent or Notifications tab, built from an activity preview map.
@@ -25,62 +23,67 @@ ItemDelegate {
 
     signal actionTriggered(int activityIndex, int actionIndex, string actionType)
     signal dismissRequested(int activityIndex)
+    signal contextMenuRequested(int activityIndex, point position)
 
-    implicitHeight: Math.max(ModernStyle.listRowMinimumHeight, contentRow.implicitHeight + 2 * ModernStyle.spacing)
-    horizontalPadding: ModernStyle.padding
-    verticalPadding: ModernStyle.spacing
+    implicitHeight: Math.max(ModernStyle.listRowMinimumHeight, contentRow.implicitHeight + 2 * ModernStyle.space2)
+    leftInset: ModernStyle.space2
+    rightInset: ModernStyle.space2
+    horizontalPadding: ModernStyle.space4
+    verticalPadding: ModernStyle.space2
     hoverEnabled: true
 
     Accessible.name: title === "" ? subtitle : subtitle === "" ? title : title + ", " + subtitle
 
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: eventPoint => root.contextMenuRequested(root.modelData.activityIndex, eventPoint.position)
+    }
+
+    Keys.onMenuPressed: root.contextMenuRequested(root.modelData.activityIndex, Qt.point(root.width / 2, root.height / 2))
+
     background: Rectangle {
-        color: root.hovered || root.visualFocus ? Style.listItemHoverBackground : "transparent"
+        radius: ModernStyle.radius
+        color: root.down ? ModernStyle.pressed : root.hovered || root.visualFocus ? ModernStyle.hover : "transparent"
     }
 
     contentItem: RowLayout {
         id: contentRow
-        spacing: ModernStyle.spacing
+        spacing: ModernStyle.space3
 
-        Image {
+        FileTile {
             Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: ModernStyle.listIconSize
-            Layout.preferredHeight: ModernStyle.listIconSize
-            sourceSize.width: ModernStyle.listIconSize
-            sourceSize.height: ModernStyle.listIconSize
-            source: root.modelData.icon ?? ""
-            fillMode: Image.PreserveAspectFit
+            fileName: root.title
+            systemIconName: root.modelData.systemIconName ?? ""
         }
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: ModernStyle.smallSpacing
+            spacing: 2
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: ModernStyle.spacing
+                spacing: ModernStyle.space2
 
-                EnforcedPlainTextLabel {
+                ModernLabel {
                     Layout.fillWidth: true
                     text: root.title !== "" ? root.title : root.subtitle
-                    color: Style.wizardPrimaryText
-                    font.pixelSize: ModernStyle.bodyPixelSize
-                    font.bold: root.title !== "" && root.subtitle !== ""
-                    elide: Text.ElideRight
+                    font.weight: Font.Medium
+                    elide: Text.ElideMiddle
                 }
 
-                EnforcedPlainTextLabel {
-                    text: root.modelData.dateTime ?? ""
-                    color: Style.wizardSecondaryText
-                    font.pixelSize: ModernStyle.captionPixelSize
+                ModernLabel {
+                    text: ModernStyle.relativeTime(root.modelData.dateTime)
+                    color: ModernStyle.textTertiary
+                    font.pixelSize: ModernStyle.smallSize
                     visible: text !== ""
                 }
             }
 
-            EnforcedPlainTextLabel {
+            ModernLabel {
                 Layout.fillWidth: true
                 text: root.subtitle
-                color: Style.wizardSecondaryText
-                font.pixelSize: ModernStyle.captionPixelSize
+                color: ModernStyle.textSecondary
+                font.pixelSize: ModernStyle.captionSize
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
@@ -89,7 +92,8 @@ ItemDelegate {
 
             Flow {
                 Layout.fillWidth: true
-                spacing: ModernStyle.spacing
+                Layout.topMargin: ModernStyle.space1
+                spacing: ModernStyle.space2
                 visible: actionRepeater.count > 0
 
                 Repeater {
@@ -97,32 +101,12 @@ ItemDelegate {
                     objectName: "modernPreviewActionRepeater"
                     model: root.actions.filter(action => (action.label ?? "") !== "" && action.actionType !== "dismiss")
 
-                    delegate: Button {
-                        id: actionButton
-
+                    delegate: ModernButton {
                         required property var modelData
+                        required property int index
 
                         text: modelData.label
-                        font.pixelSize: ModernStyle.captionPixelSize
-                        horizontalPadding: ModernStyle.padding
-                        verticalPadding: ModernStyle.smallSpacing
-                        hoverEnabled: true
-
-                        background: Rectangle {
-                            radius: ModernStyle.alertRadius
-                            color: actionButton.down ? Style.wizardSecondaryButtonPressed : Style.wizardSecondaryButtonBackground
-                            border.color: Style.wizardSecondaryButtonBorder
-                            border.width: ModernStyle.popupBorderWidth
-                        }
-
-                        contentItem: EnforcedPlainTextLabel {
-                            text: actionButton.text
-                            font: actionButton.font
-                            color: Style.wizardPrimaryText
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
+                        primary: index === 0
                         onClicked: root.actionTriggered(root.modelData.activityIndex, modelData.actionIndex, modelData.actionType ?? "")
                     }
                 }
@@ -132,8 +116,11 @@ ItemDelegate {
         PopupIconButton {
             objectName: "modernPreviewDismissButton"
             Layout.alignment: Qt.AlignTop
-            iconName: "close.svg"
+            Layout.preferredWidth: ModernStyle.iconButtonSize - ModernStyle.space2
+            Layout.preferredHeight: ModernStyle.iconButtonSize - ModernStyle.space2
+            iconName: "dismiss"
             toolTipText: qsTr("Dismiss")
+            iconColor: ModernStyle.textTertiary
             visible: root.canDismiss
             onClicked: root.dismissRequested(root.modelData.activityIndex)
         }

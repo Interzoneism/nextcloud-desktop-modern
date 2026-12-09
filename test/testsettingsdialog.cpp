@@ -13,6 +13,11 @@
 #include "creds/dummycredentials.h"
 #include "folderman.h"
 #include "systray.h"
+#include "theme.h"
+
+#ifdef NC_MODERN_UI
+#include "modern/theme/settingsstyle.h"
+#endif
 
 #include <QAbstractButton>
 #include <QAction>
@@ -96,8 +101,16 @@ private Q_SLOTS:
         QVERIFY(panel);
         QVERIFY(navigation);
         QCOMPARE(dialog.palette().color(QPalette::Window), window);
+#ifdef NC_MODERN_UI
+        // The modern style draws panels as cards on the window color and leaves the navigation on the window.
+        Q_UNUSED(expected)
+        const auto modernPalette = OCC::Modern::SettingsStyle::paletteFor(palette, OCC::Theme::instance()->wizardHeaderBackgroundColor());
+        QCOMPARE(panel->palette().color(QPalette::Window), modernPalette.card);
+        QCOMPARE(navigation->palette().color(QPalette::Window), window);
+#else
         QCOMPARE(panel->palette().color(QPalette::Window), expected);
         QCOMPARE(navigation->palette().color(QPalette::Window), expected);
+#endif
     }
 
     void panelColorsFollowApplicationPalette()
@@ -109,16 +122,18 @@ private Q_SLOTS:
 
         for (const auto dark : {false, true, false}) {
             const auto background = QColor(dark ? "#202020" : "#ffffff");
-#ifdef Q_OS_WIN
-            const auto expected = background;
-#else
-            const auto expected = QColor(dark ? "#2d2d2d" : "#f7f7f7");
-#endif
             auto palette = _originalPalette;
             palette.setColor(QPalette::Window, background);
             palette.setColor(QPalette::WindowText, dark ? Qt::white : Qt::black);
             palette.setColor(QPalette::Light, background);
             palette.setColor(QPalette::AlternateBase, background);
+#if defined(NC_MODERN_UI)
+            const auto expected = OCC::Modern::SettingsStyle::paletteFor(palette, OCC::Theme::instance()->wizardHeaderBackgroundColor()).card;
+#elif defined(Q_OS_WIN)
+            const auto expected = background;
+#else
+            const auto expected = QColor(dark ? "#2d2d2d" : "#f7f7f7");
+#endif
             QApplication::setPalette(palette);
 
             QTRY_COMPARE(dialog.palette().color(QPalette::Window), background);

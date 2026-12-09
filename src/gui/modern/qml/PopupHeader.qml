@@ -7,11 +7,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-import Style
-import "../../tray"
 import "."
 
-// Account row at the top of the popup: avatar, name and server, quick actions and the cog menu.
+// Account row at the top of the popup: avatar with a status dot, name and server, quick actions and the cog menu.
 RowLayout {
     id: root
 
@@ -19,98 +17,85 @@ RowLayout {
 
     readonly property var user: controller.currentUser
 
-    spacing: ModernStyle.spacing
+    spacing: ModernStyle.space3
 
-    Rectangle {
-        Layout.preferredWidth: ModernStyle.avatarSize
-        Layout.preferredHeight: ModernStyle.avatarSize
-        radius: width / 2
-        color: Style.wizardAvatarPlaceholder
-        clip: true
-
-        Image {
-            anchors.fill: parent
-            source: root.user ? root.user.avatar : ""
-            sourceSize.width: ModernStyle.avatarSize
-            sourceSize.height: ModernStyle.avatarSize
-            fillMode: Image.PreserveAspectCrop
-            visible: status === Image.Ready
-        }
-    }
-
-    ColumnLayout {
+    AccountIdentity {
         Layout.fillWidth: true
-        spacing: 0
+        displayName: root.user ? root.user.name : root.controller.appName
+        avatarSource: root.user ? root.user.avatar : ""
+        server: root.user ? root.user.server : qsTr("No account configured")
+        logo: root.controller.serverLogo
+        hasServerLogo: root.controller.hasServerLogo
+        brandColor: root.controller.brandColor
+        syncState: root.controller.syncState
+        showSyncState: root.user !== null
+    }
 
-        EnforcedPlainTextLabel {
-            objectName: "modernPopupAccountName"
-            Layout.fillWidth: true
-            text: root.user ? root.user.name : root.controller.appName
-            color: Style.wizardPrimaryText
-            font.pixelSize: ModernStyle.titlePixelSize
-            font.bold: true
-            elide: Text.ElideRight
+    RowLayout {
+        spacing: ModernStyle.space1
+
+        PopupIconButton {
+            objectName: "modernPopupOpenFolderButton"
+            iconName: "folder-open"
+            toolTipText: qsTr("Open local folder")
+            visible: root.user !== null && (root.user.hasLocalFolder || root.user.hasFileProvider)
+            onClicked: root.controller.openLocalFolder()
         }
 
-        EnforcedPlainTextLabel {
-            Layout.fillWidth: true
-            text: root.user ? root.user.server : qsTr("No account configured")
-            color: Style.wizardSecondaryText
-            font.pixelSize: ModernStyle.captionPixelSize
-            elide: Text.ElideRight
+        PopupIconButton {
+            objectName: "modernPopupOpenWebButton"
+            iconName: "open-web"
+            toolTipText: qsTr("Open in browser")
+            visible: root.user !== null
+            onClicked: root.controller.openInBrowser()
         }
-    }
 
-    PopupIconButton {
-        objectName: "modernPopupOpenFolderButton"
-        iconName: "folder.svg"
-        toolTipText: qsTr("Open local folder")
-        visible: root.user !== null && (root.user.hasLocalFolder || root.user.hasFileProvider)
-        onClicked: root.controller.openLocalFolder()
-    }
+        PopupIconButton {
+            id: settingsButton
+            objectName: "modernPopupSettingsButton"
+            iconName: "settings"
+            toolTipText: qsTr("Settings and more")
+            onClicked: settingsMenu.open()
 
-    PopupIconButton {
-        objectName: "modernPopupOpenWebButton"
-        iconName: "external.svg"
-        toolTipText: qsTr("Open in browser")
-        visible: root.user !== null
-        onClicked: root.controller.openInBrowser()
-    }
+            PopupMenu {
+                id: settingsMenu
+                objectName: "modernPopupSettingsMenu"
+                x: settingsButton.width - width
+                y: settingsButton.height + ModernStyle.space1
 
-    PopupIconButton {
-        id: settingsButton
-        objectName: "modernPopupSettingsButton"
-        iconName: "settings.svg"
-        toolTipText: qsTr("Settings and more")
-        onClicked: settingsMenu.open()
-
-        Menu {
-            id: settingsMenu
-            objectName: "modernPopupSettingsMenu"
-            y: settingsButton.height
-
-            MenuItem {
-                text: qsTr("Settings")
-                onTriggered: root.controller.openSettings()
-            }
-            MenuItem {
-                text: qsTr("View all activity")
-                enabled: root.user !== null
-                onTriggered: root.controller.openActivities()
-            }
-            MenuItem {
-                text: qsTr("Open log folder")
-                onTriggered: root.controller.openLogFolder()
-            }
-            MenuItem {
-                text: qsTr("Help")
-                onTriggered: root.controller.openHelp()
-            }
-            MenuSeparator {}
-            MenuItem {
-                //: %1 is the application name, for example "Nextcloud"
-                text: qsTr("Quit %1").arg(root.controller.appName)
-                onTriggered: root.controller.quit()
+                PopupMenuItem {
+                    text: qsTr("Settings")
+                    iconName: "settings"
+                    onTriggered: root.controller.openSettings()
+                }
+                PopupMenuItem {
+                    text: qsTr("View all activity")
+                    iconName: "history"
+                    enabled: root.user !== null
+                    onTriggered: root.controller.openActivities()
+                }
+                PopupMenuItem {
+                    text: qsTr("Open log folder")
+                    iconName: "log"
+                    onTriggered: root.controller.openLogFolder()
+                }
+                PopupMenuItem {
+                    text: qsTr("Help")
+                    iconName: "help"
+                    onTriggered: root.controller.openHelp()
+                }
+                MenuSeparator {
+                    contentItem: Rectangle {
+                        implicitHeight: 1
+                        color: ModernStyle.divider
+                    }
+                }
+                PopupMenuItem {
+                    //: %1 is the application name, for example "Nextcloud"
+                    text: qsTr("Quit %1").arg(root.controller.appName)
+                    iconName: "quit"
+                    onTriggered: root.controller.quit()
+                }
             }
         }
     }

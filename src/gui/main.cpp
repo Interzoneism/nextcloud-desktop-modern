@@ -25,6 +25,7 @@
 
 #ifdef NC_MODERN_UI
 #include "modern/diagnostics/diagnostics.h"
+#include "modern/theme/dialogstyle.h"
 #endif
 
 #include <QTimer>
@@ -115,6 +116,10 @@ static int runApplication(int argc, char **argv)
     if (!widgetsStyle.isEmpty()) {
         QApplication::setStyle(QStyleFactory::create(widgetsStyle));
     }
+
+#ifdef NC_MODERN_UI
+    OCC::Modern::DialogStyle::install(&app);
+#endif
 
 #ifndef Q_OS_WIN
     signal(SIGPIPE, SIG_IGN);

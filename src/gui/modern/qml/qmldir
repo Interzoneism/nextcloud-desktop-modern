@@ -1,9 +1,22 @@
 singleton ModernStyle 1.0 ModernStyle.qml
 AccountAlertBanner 1.0 AccountAlertBanner.qml
+AccountIdentity 1.0 AccountIdentity.qml
+ActivitiesWindow 1.0 ActivitiesWindow.qml
 ActivityPreviewDelegate 1.0 ActivityPreviewDelegate.qml
 ActivityPreviewList 1.0 ActivityPreviewList.qml
+ActivityRow 1.0 ActivityRow.qml
+FileTile 1.0 FileTile.qml
+FilterChip 1.0 FilterChip.qml
+ItemContextMenu 1.0 ItemContextMenu.qml
+ModernButton 1.0 ModernButton.qml
+ModernIcon 1.0 ModernIcon.qml
+ModernLabel 1.0 ModernLabel.qml
 PopupHeader 1.0 PopupHeader.qml
 PopupIconButton 1.0 PopupIconButton.qml
+PopupMenu 1.0 PopupMenu.qml
+PopupMenuItem 1.0 PopupMenuItem.qml
 PopupTabButton 1.0 PopupTabButton.qml
+ServerLogo 1.0 ServerLogo.qml
+StatusDot 1.0 StatusDot.qml
 SyncStatusBar 1.0 SyncStatusBar.qml
 TrayPopup 1.0 TrayPopup.qml
