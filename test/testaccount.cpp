@@ -9,6 +9,7 @@
  */
 
 #include <qglobal.h>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -282,6 +283,39 @@ private Q_SLOTS:
         receivedPaths.sort();
         expectedPaths.sort();
         QCOMPARE_EQ(receivedPaths, expectedPaths);
+    }
+
+    void testAccount_deleteAppPassword_accountDestroyedBeforeKeychainAnswers()
+    {
+        static auto appPasswordAnswers = 0;
+        appPasswordAnswers = 0;
+        const auto previousHandler = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &context, const QString &message) {
+            if (context.category && QByteArrayView{context.category} == "nextcloud.sync.account"_ba && message.contains(u"appPassword"_s)) {
+                ++appPasswordAnswers;
+            }
+        });
+        const auto restoreHandler = qScopeGuard([previousHandler] {
+            qInstallMessageHandler(previousHandler);
+        });
+
+        const auto createAccount = [](const QString &url) {
+            auto account = Account::create();
+            account->setUrl(QUrl{url});
+            account->setCredentials(new FakeCredentials{new QNetworkAccessManager});
+            return account;
+        };
+
+        // The keychain runs its jobs one after another, so once the second account got its
+        // answer, the first one would have got its answer too.
+        auto removedAccount = createAccount(u"https://removed.example.com"_s);
+        const auto keptAccount = createAccount(u"https://kept.example.com"_s);
+        removedAccount->deleteAppPassword();
+        keptAccount->deleteAppPassword();
+        removedAccount.reset();
+
+        QTRY_COMPARE_WITH_TIMEOUT(appPasswordAnswers, 1, 30000);
+        QTest::qWait(100);
+        QCOMPARE(appPasswordAnswers, 1);
     }
 };
 
