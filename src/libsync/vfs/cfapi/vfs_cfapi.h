@@ -22,6 +22,20 @@ class VfsCfApi : public Vfs
     Q_OBJECT
 
 public:
+    /**
+     * Answer to a hydration request from a fetch-data callback.
+     *
+     * Windows can call the fetch-data callback more than once for the same transfer key, for
+     * example when a media player reads the start and the end of a big file. Only the first
+     * callback streams the file; the others wait for that transfer instead of starting one.
+     */
+    enum HydrationRequestResult {
+        HydrationStarted = 0, ///< A new hydration job was started for this request id
+        HydrationAlreadyRunning, ///< A job for this request id runs; wait for hydrationRequestFinished
+        HydrationAlreadySucceeded, ///< A job for this request id already delivered the whole file
+        HydrationRequestFailed, ///< Nothing will be transferred for this request
+    };
+
     explicit VfsCfApi(QObject *parent = nullptr);
     ~VfsCfApi();
 
@@ -63,19 +77,20 @@ public:
                                 const QString &pathString);
 
 public Q_SLOTS:
-    void requestHydration(const QString &requestId, const QString &path);
+    /** Returns a HydrationRequestResult; meant to be called with Qt::BlockingQueuedConnection. */
+    int requestHydration(const QString &requestId, const QString &path);
     void fileStatusChanged(const QString &systemFileName, OCC::SyncFileStatus fileStatus) override;
 
 Q_SIGNALS:
     void hydrationRequestReady(const QString &requestId);
     void hydrationRequestFailed(const QString &requestId);
-    void hydrationRequestFinished(const QString &requestId);
+    void hydrationRequestFinished(const QString &requestId, int hydrationJobStatus);
 
 protected:
     void startImpl(const VfsSetupParams &params) override;
 
 private:
-    void scheduleHydrationJob(const QString &requestId, const QString &folderPath, const SyncJournalFileRecord &record);
+    HydrationRequestResult scheduleHydrationJob(const QString &requestId, const QString &folderPath, const SyncJournalFileRecord &record);
     void onHydrationJobFinished(HydrationJob *job);
     HydrationJob *findHydrationJob(const QString &requestId) const;
 
