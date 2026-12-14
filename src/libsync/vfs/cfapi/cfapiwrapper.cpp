@@ -268,50 +268,62 @@ void CALLBACK cfApiFetchDataCallback(const CF_CALLBACK_INFO *callbackInfo, const
         return;
     }
 
-    // Set up connections before requesting hydration as it could happen that
-    // the hydration request finishes before the connections were set up.
-    // The data transfer wouldn't start at all in this case otherwise.
-    bool hydrationRequestResult = false;
+    // Listen for the end of the transfer before requesting it, so that a job which finishes
+    // quickly cannot be missed. The signal arrives queued in this thread's event loop.
     QEventLoop loop;
-    QObject::connect(vfs, &OCC::VfsCfApi::hydrationRequestReady, &loop, [&](const QString &id) {
+    auto hydrationJobStatus = static_cast<int>(OCC::HydrationJob::Status::Error);
+    QObject::connect(vfs, &OCC::VfsCfApi::hydrationRequestFinished, &loop, [&](const QString &id, int status) {
+        qCDebug(lcCfApiWrapper) << "Hydration finished for request" << id;
         if (requestId == id) {
-            hydrationRequestResult = true;
-            qCDebug(lcCfApiWrapper) << "Hydration request ready for" << path << requestId;
-            loop.quit();
-        }
-    });
-    QObject::connect(vfs, &OCC::VfsCfApi::hydrationRequestFailed, &loop, [&](const QString &id) {
-        if (requestId == id) {
-            hydrationRequestResult = false;
-            qCWarning(lcCfApiWrapper) << "Hydration request failed for" << path << requestId;
+            hydrationJobStatus = status;
             loop.quit();
         }
     });
 
     qCDebug(lcCfApiWrapper) << "Request hydration for" << path << requestId;
 
+    // Ask the VFS directly and wait for its answer to this very call. This used to wait for a
+    // broadcast "ready" signal keyed by request id. Windows can call this callback twice for
+    // the same transfer key, and then the second callback took the answer meant for the first
+    // one, connected to the same hydration job and started a second download, which crashed
+    // the client when the first download finished.
+    int hydrationRequestResult = OCC::VfsCfApi::HydrationRequestFailed;
     const auto invokeResult = QMetaObject::invokeMethod(
         vfs,
-        [=] {
-            vfs->requestHydration(requestId, path);
+        [vfs, requestId, path] {
+            return vfs->requestHydration(requestId, path);
         },
-        Qt::QueuedConnection);
+        Qt::BlockingQueuedConnection,
+        &hydrationRequestResult);
     if (!invokeResult) {
         qCCritical(lcCfApiWrapper) << "Failed to trigger hydration for" << path << requestId;
-        QObject::disconnect(vfs, nullptr, &loop, nullptr); // Ensure we properly cancel hydration on server errors
+        QObject::disconnect(vfs, nullptr, &loop, nullptr);
         sendTransferError();
         return;
     }
 
-    qCDebug(lcCfApiWrapper) << "Successfully triggered hydration for" << path << requestId;
+    qCInfo(lcCfApiWrapper) << "VFS replied for hydration of" << path << requestId << "result was:" << hydrationRequestResult;
 
-    // Block and wait for vfs to signal back the hydration is ready
-    qCDebug(lcCfApiWrapper) << "Starting event loop 1";
-    loop.exec();
-    QObject::disconnect(vfs, nullptr, &loop, nullptr); // Ensure we properly cancel hydration on server errors
-
-    qCInfo(lcCfApiWrapper) << "VFS replied for hydration of" << path << requestId << "status was:" << hydrationRequestResult;
-    if (!hydrationRequestResult) {
+    switch (hydrationRequestResult) {
+    case OCC::VfsCfApi::HydrationStarted:
+        break;
+    case OCC::VfsCfApi::HydrationAlreadyRunning:
+        // Another callback streams the whole file for this transfer key, which covers the range
+        // asked for here too. Wait for it, and only report an error if that transfer failed.
+        qCInfo(lcCfApiWrapper) << "Waiting for the hydration already running for" << path << requestId;
+        loop.exec();
+        QObject::disconnect(vfs, nullptr, &loop, nullptr);
+        qCInfo(lcCfApiWrapper) << "Hydration already running for" << path << requestId << "ended with status" << hydrationJobStatus;
+        if (static_cast<OCC::HydrationJob::Status>(hydrationJobStatus) != OCC::HydrationJob::Success) {
+            sendTransferError();
+        }
+        return;
+    case OCC::VfsCfApi::HydrationAlreadySucceeded:
+        QObject::disconnect(vfs, nullptr, &loop, nullptr);
+        qCInfo(lcCfApiWrapper) << "Hydration already done for" << path << requestId;
+        return;
+    default:
+        QObject::disconnect(vfs, nullptr, &loop, nullptr);
         qCCritical(lcCfApiWrapper) << "Failed to trigger hydration for" << path << requestId;
         sendTransferError();
         return;
@@ -378,13 +390,6 @@ void CALLBACK cfApiFetchDataCallback(const CF_CALLBACK_INFO *callbackInfo, const
             return;
         }
         alignAndSendData(receivedData);
-    });
-
-    QObject::connect(vfs, &OCC::VfsCfApi::hydrationRequestFinished, &loop, [&](const QString &id) {
-        qDebug(lcCfApiWrapper) << "Hydration finished for request" << id;
-        if (requestId == id) {
-            loop.quit();
-        }
     });
 
     qCDebug(lcCfApiWrapper) << "Starting event loop 2";
