@@ -65,6 +65,9 @@ public:
 
     Status status() const;
 
+    /** True once finished() was emitted; the job may still wait for finalize(). */
+    [[nodiscard]] bool hasFinished() const;
+
     [[nodiscard]] int errorCode() const;
     [[nodiscard]] int statusCode() const;
     [[nodiscard]] QString errorString() const;
@@ -109,6 +112,8 @@ private:
     QLocalSocket *_transferDataSocket = nullptr;
     QLocalSocket *_signalSocket = nullptr;
     GETFileJob *_job = nullptr;
+    bool _hasTransferConnection = false;
+    bool _hasFinished = false;
     Status _status = Success;
     int _errorCode = 0;
     int _statusCode = 0;
