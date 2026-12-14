@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Looks for memory errors the normal test run cannot see:
+# - "sanitizers" runs every test with AddressSanitizer and UndefinedBehaviorSanitizer, which stop a
+#   test at the first use of freed memory, even when a normal build would carry on silently.
+# - "clazy" runs Qt-aware static checks that flag the lifetime mistakes behind most crashes in Qt
+#   code, such as a lambda connected without a context object.
+# Both jobs report and do not block a merge until the existing findings have been worked through.
+name: Crash checks (sanitizers and clazy)
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sanitizers:
+    if: ${{ !github.event.pull_request.draft }}
+    name: Tests with AddressSanitizer and UBSan
+    runs-on: ubuntu-latest
+    container: ghcr.io/nextcloud/continuous-integration-client-qt6:client-sid-6.10.2-4
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Configure and compile
+        run: |
+          export CMAKE_TEST_LAUNCHER="/bin/sh;$PWD/.github/scripts/run-linux-test.sh"
+          mkdir build
+          cd build
+          cmake .. -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DQT_MAJOR_VERSION=6 \
+            -DQUICK_COMPILER=ON -DBUILD_UPDATER=ON -DBUILD_TESTING=1 -DECM_ENABLE_SANITIZERS='address;undefined'
+          ninja all
+      - name: Run tests
+        env:
+          # Leak reports from Qt and system libraries would drown the use-after-free reports.
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: |
+          cd build
+          useradd -m -s /bin/bash test
+          chown -R test:test .
+          su -c "ASAN_OPTIONS=$ASAN_OPTIONS UBSAN_OPTIONS=$UBSAN_OPTIONS ctest --output-on-failure --test-output-truncation head --parallel 4" test
+
+  clazy:
+    if: ${{ !github.event.pull_request.draft }}
+    name: Clazy lifetime checks
+    runs-on: ubuntu-latest
+    container: ghcr.io/nextcloud/continuous-integration-client-qt6:client-sid-6.10.2-4
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Install clazy
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends clazy jq
+      - name: Configure
+        run: |
+          mkdir build
+          cd build
+          cmake .. -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DQT_MAJOR_VERSION=6 \
+            -DQUICK_COMPILER=ON -DBUILD_UPDATER=ON -DBUILD_TESTING=0 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          # Generated sources (moc, uic, rcc, version headers) must exist before clazy reads the sources.
+          ninja all
+      - name: Run clazy
+        run: |
+          checks=connect-3arg-lambda,lambda-in-connect,lambda-unique-connection,connect-non-signal,incorrect-emit,returning-data-from-temporary,temporary-iterator,strict-iterators,detaching-member,mutable-container-key,overridden-signal,thread-with-slots
+          jq -r '.[].file' build/compile_commands.json | grep '/src/' | grep -v '/3rdparty/' | sort -u > clazy-files.txt
+          xargs -a clazy-files.txt -P 4 -n 1 clazy-standalone -p build --checks="$checks" --ignore-dirs='.*/(3rdparty|build)/.*' 2> clazy.log || true
+          grep -E 'warning: .*\[-Wclazy-' clazy.log | sort -u > clazy-warnings.txt || true
+          {
+            echo "### Clazy lifetime checks"
+            echo
+            echo "$(wc -l < clazy-warnings.txt) findings. By check:"
+            echo
+            echo '```'
+            grep -oE '\[-Wclazy-[a-z0-9-]+\]' clazy-warnings.txt | sort | uniq -c | sort -rn
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat clazy-warnings.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clazy-warnings
+          path: clazy-warnings.txt
