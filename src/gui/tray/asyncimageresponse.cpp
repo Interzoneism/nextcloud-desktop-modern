@@ -4,6 +4,7 @@
  */
 
 #include "asyncimageresponse.h"
+#include "remoteimagefetch.h"
 #include "trayimageutils.h"
 
 #include <QFileInfo>
@@ -97,22 +98,12 @@ void AsyncImageResponse::processNextImage()
     if (accountInRequestedServer) {
         const QUrl iconUrl(_imagePaths.at(_index));
         if (iconUrl.isValid() && !iconUrl.scheme().isEmpty()) {
-            // fetch the remote resource in the thread of the account (or rather its QNAM)
-            // for some reason trying to use `accountInRequestedServer` causes clang 21 to crash for me :(
-            // Hold the QNAM alive via its QSharedPointer for the whole request: resetNetworkAccessManager()
-            // (e.g. on wake from sleep) reassigns the account's QNAM and deleteLater()s the old one, which
-            // would otherwise take our in-flight reply with it and crash processNetworkReply() on another
-            // thread. reply->deleteLater() below breaks the resulting QNAM<->reply<->lambda ref cycle.
-            const auto accountQnam = accountInRequestedServer->sharedNetworkAccessManager();
-            QMetaObject::invokeMethod(accountQnam.data(), [this, accountInRequestedServer, accountQnam, iconUrl]() -> void {
-                const auto reply = accountInRequestedServer->sendRawRequest("GET"_ba, iconUrl);
-                connect(reply, &QNetworkReply::finished, this, [this, reply, accountQnam]() -> void {
-                    QMetaObject::invokeMethod(this, [this, reply, accountQnam]() -> void {
-                        processNetworkReply(reply);
-                        reply->deleteLater();
-                    });
-                });
-            });
+            // The fetch runs in the thread of the account's QNAM. This response may be destroyed
+            // first, for example when the view that requested the image closes; the connection to
+            // it then goes away and the result is dropped.
+            const auto fetch = new OCC::RemoteImageFetch(accountInRequestedServer, iconUrl);
+            connect(fetch, &OCC::RemoteImageFetch::fetched, this, &AsyncImageResponse::processImageData, Qt::QueuedConnection);
+            fetch->startInNetworkThread();
 
             ++_index;
             return;
@@ -122,14 +113,8 @@ void AsyncImageResponse::processNextImage()
     setImageAndEmitFinished();
 }
 
-void AsyncImageResponse::processNetworkReply(QNetworkReply *reply)
+void AsyncImageResponse::processImageData(const QByteArray &imageData)
 {
-    if (!reply) {
-        setImageAndEmitFinished();
-        return;
-    }
-
-    const QByteArray imageData = reply->readAll();
     // server returns "[]" for some some file previews (have no idea why), so, we use another image
     // from the list if available
     if (imageData.isEmpty() || imageData == "[]"_ba) {

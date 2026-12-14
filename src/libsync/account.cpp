@@ -923,7 +923,7 @@ void Account::writeAppPasswordOnce(const QString &appPassword)
     job->setInsecureFallback(false);
     job->setKey(keychainKey);
     job->setBinaryData(appPassword.toLatin1());
-    connect(job, &WritePasswordJob::finished, [this](Job *incoming) {
+    connect(job, &WritePasswordJob::finished, this, [this](Job *incoming) {
         auto writeJob = dynamic_cast<WritePasswordJob *>(incoming);
         if (writeJob->error() == NoError) {
             qCInfo(lcAccount) << "appPassword stored in keychain";
@@ -949,7 +949,7 @@ void Account::retrieveAppPassword()
     auto job = new ReadPasswordJob(Theme::instance()->appName());
     job->setInsecureFallback(false);
     job->setKey(keychainKey);
-    connect(job, &ReadPasswordJob::finished, [this](Job *incoming) {
+    connect(job, &ReadPasswordJob::finished, this, [this](Job *incoming) {
         auto readJob = dynamic_cast<ReadPasswordJob *>(incoming);
         const auto password = readJob->binaryData();
         // Error or no valid public key error out
@@ -978,7 +978,9 @@ void Account::deleteAppPassword()
     auto job = new DeletePasswordJob(Theme::instance()->appName());
     job->setInsecureFallback(false);
     job->setKey(keychainKey);
-    connect(job, &DeletePasswordJob::finished, [this](Job *incoming) {
+    // Removing an account calls this right before the account is destroyed. With the account as
+    // context object the answer from the keychain is dropped instead of written to freed memory.
+    connect(job, &DeletePasswordJob::finished, this, [this](Job *incoming) {
         auto deleteJob = dynamic_cast<DeletePasswordJob *>(incoming);
         const auto jobError = deleteJob->error();
         if (jobError == NoError) {
