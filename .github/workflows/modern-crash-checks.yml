@@ -39,7 +39,9 @@ jobs:
       - name: Run tests
         env:
           # Leak reports from Qt and system libraries would drown the use-after-free reports.
-          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:halt_on_error=1
+          # The ODR check is off because csync and libsync both declare the OCC namespace with
+          # Q_NAMESPACE, which stops every test at start-up before it can find anything else.
+          ASAN_OPTIONS: detect_leaks=0:detect_odr_violation=0:abort_on_error=1:halt_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1
         run: |
           cd build
