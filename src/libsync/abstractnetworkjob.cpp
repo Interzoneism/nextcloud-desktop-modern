@@ -549,8 +549,35 @@ QString networkReplyErrorString(const QNetworkReply &reply)
         case 513: //Resource Not Authorized
             userFriendlyMessage = QObject::tr("You don’t have permission to access this resource. If you believe this is an error, contact your server administrator to ask for assistance.");
             break;
+        case 524: // A timeout occurred (Cloudflare and other reverse proxies)
+            userFriendlyMessage = QObject::tr("The proxy in front of the server (for example Cloudflare) stopped waiting for the server to answer (HTTP 524). "
+                                              "The server may still finish the operation. If this keeps happening with large files, "
+                                              "ask your server administrator to raise the proxy timeout or bypass the proxy for file transfers.");
+            break;
+        case 520: // Cloudflare: unknown error from the origin
+        case 521: // Cloudflare: web server is down
+        case 522: // Cloudflare: connection timed out
+        case 523: // Cloudflare: origin is unreachable
+        case 525: // Cloudflare: SSL handshake failed
+        case 526: // Cloudflare: invalid SSL certificate
+        case 530: // Cloudflare: origin error
+            userFriendlyMessage = QObject::tr("The proxy in front of the server (for example Cloudflare) could not reach the server (HTTP %1). "
+                                              "Please try syncing again later, or contact your server administrator if it keeps happening.")
+                                      .arg(httpStatus);
+            break;
         default:
-            userFriendlyMessage = QObject::tr("An unexpected error occurred. Please try syncing again or contact your server administrator if the issue continues.");
+            if (reply.error() == QNetworkReply::NoError) {
+                // The request itself worked, but its answer could not be used.
+                userFriendlyMessage = QObject::tr("An unexpected error occurred. Please try syncing again or contact your server administrator if the issue continues.");
+            } else if (httpStatus == 0) {
+                // No HTTP answer at all: say what the network layer reported instead of hiding it.
+                userFriendlyMessage = QObject::tr("The connection to the server failed: %1. Please check your connection and try syncing again.").arg(base);
+            } else {
+                const auto status = httpReason.isEmpty() ? QString::number(httpStatus) : QStringLiteral("%1 %2").arg(httpStatus).arg(httpReason);
+                userFriendlyMessage = QObject::tr("The server answered with an unexpected status (HTTP %1). "
+                                                  "Please try syncing again, or contact your server administrator if it keeps happening.")
+                                          .arg(status);
+            }
             break;
     }
 

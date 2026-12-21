@@ -408,6 +408,16 @@ private:
     void startNextChunk();
     void finishUpload();
 
+    /**
+     * The final MOVE (chunk assembly) of a large file can take longer than a reverse proxy
+     * such as Cloudflare waits (about 100 s), which then answers 524 or 504 while the server
+     * keeps assembling. Instead of reporting an error, look on the server whether the file
+     * landed with the expected size and checksum, a few times, before giving up.
+     */
+    void checkAssembledFileOnServer();
+    void retryAssembledFileCheckOrFail();
+    [[nodiscard]] bool serverFileMatchesUpload(const QVariantMap &properties) const;
+
     QMap<qint64, ServerChunkInfo> _serverChunks;
 
     qint64 _sent = 0; /// amount of data (bytes) that was already sent
@@ -415,5 +425,7 @@ private:
     int _currentChunk = 1; /// Id of the next chunk that will be sent
     qint64 _currentChunkSize = 0; /// current chunk size
     bool _removeJobError = false; /// If not null, there was an error removing the job
+    int _assembledFileChecks = 0; /// how often the server was checked after a proxy timeout on the final MOVE
+    QString _moveTimeoutError; /// error to report if the file never shows up on the server
 };
 }
