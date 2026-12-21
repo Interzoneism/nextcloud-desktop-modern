@@ -113,6 +113,44 @@ private Q_SLOTS:
         QVERIFY(hasActionLogEntry(u"A/a1"_s, u"removed"_s));
     }
 
+    // A server version far smaller than the local file looks like a broken upload on the
+    // server (a 4.5 GB video once became a single 100 MiB chunk). Keep the local file.
+    void testMuchSmallerServerVersionKeepsLocalFile()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        constexpr qint64 bigSize = 4 * 1024 * 1024;
+        fakeFolder.remoteModifier().insert(u"A/video.mov"_s, bigSize, 'V');
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(QFileInfo(fakeFolder.localPath() + u"A/video.mov"_s).size(), bigSize);
+
+        fakeFolder.remoteModifier().find(u"A/video.mov"_s)->size = 1024 * 1024;
+        fakeFolder.remoteModifier().setContents(u"A/video.mov"_s, 'S');
+        QVERIFY(fakeFolder.syncOnce());
+
+        // The server version is synced, and the big local version is kept in the backup folder.
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+        const QFileInfo kept(fakeFolder.backupPathOf(u"A/video.mov"_s));
+        QVERIFY(kept.exists());
+        QCOMPARE(kept.size(), bigSize);
+        QVERIFY(hasAction(u"A/video.mov"_s, u"local-replace-shrunk-file"_s));
+    }
+
+    void testNormalServerUpdateKeepsNoBackup()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        constexpr qint64 size = 4 * 1024 * 1024;
+        fakeFolder.remoteModifier().insert(u"A/doc.bin"_s, size, 'D');
+        QVERIFY(fakeFolder.syncOnce());
+
+        fakeFolder.remoteModifier().find(u"A/doc.bin"_s)->size = size - 1000;
+        fakeFolder.remoteModifier().setContents(u"A/doc.bin"_s, 'E');
+        QVERIFY(fakeFolder.syncOnce());
+
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+        QVERIFY(!QFileInfo::exists(fakeFolder.backupPathOf(u"A/doc.bin"_s)));
+        QVERIFY(!hasAction(u"A/doc.bin"_s, u"local-replace-shrunk-file"_s));
+    }
+
     void testRemovedFolderGoesToBackupInOnePiece()
     {
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
