@@ -20,10 +20,13 @@
 #include "clientsideencryptionjobs.h"
 #include "propagatedownloadencrypted.h"
 #include "common/vfs.h"
+#include "localdeletion.h"
+#include "syncactionlog.h"
 
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QDir>
 
 #include <cmath>
@@ -1300,6 +1303,10 @@ void PropagateDownloadFile::downloadFinished()
         }
     }
 
+    if (previousFileExists && !keepPreviousVersionIfMuchLarger(filename)) {
+        return;
+    }
+
     QString error;
     Q_EMIT propagator()->touchedFile(filename);
     // The fileChanged() check is done above to generate better error messages.
@@ -1372,6 +1379,53 @@ void PropagateDownloadFile::downloadFinished()
     }
 
     updateMetadata(isConflict);
+}
+
+bool PropagateDownloadFile::keepPreviousVersionIfMuchLarger(const QString &filename)
+{
+    using namespace Qt::StringLiterals;
+
+    // A server version that is much smaller than the local file it replaces is how a broken
+    // or truncated file on the server looks (once, a 4.5 GB video became exactly one 100 MiB
+    // upload chunk). The server's version history may not have the old one, so keep the local
+    // data before replacing it: in the Recycle Bin or the client's backup folder.
+    constexpr qint64 minimumSizeToGuard = 1024 * 1024;
+    const auto vfs = propagator()->syncOptions()._vfs;
+    if (vfs && vfs->isDehydratedPlaceholder(filename)) {
+        return true; // no local data
+    }
+    const auto previousSize = FileSystem::getSize(filename);
+    const auto newSize = FileSystem::getSize(_tmpFile.fileName());
+    if (previousSize < minimumSizeToGuard || newSize * 2 >= previousSize) {
+        return true;
+    }
+
+    qCWarning(lcPropagateDownload) << "The server version of" << _item->_file << "is much smaller than the local file (" << newSize << "instead of"
+                                   << previousSize << "bytes), keeping the local file before replacing it";
+    const auto result = LocalDeletion::preserve(filename, QDir(propagator()->localPath()).dirName(), _item->_file);
+    QJsonObject details{{u"reason"_s, u"server version much smaller"_s},
+                        {u"previousSize"_s, QString::number(previousSize)},
+                        {u"newSize"_s, QString::number(newSize)},
+                        {u"location"_s, QDir::toNativeSeparators(result.location)}};
+    if (!result.error.isEmpty()) {
+        details.insert(u"error"_s, result.error);
+    }
+    SyncActionLog::record(u"local-replace-shrunk-file"_s, propagator()->localPath(), _item->_file, details);
+
+    if (!result.succeeded()) {
+        // Never replace it without a copy. The download is tried again on a later sync.
+        qCWarning(lcPropagateDownload) << "Could not keep the local file, not replacing it" << _item->_file << result.error;
+        FileSystem::remove(_tmpFile.fileName());
+        done(SyncFileItem::SoftError,
+             tr("The server version of this file is much smaller (%1) than your local copy (%2). "
+                "The local copy could not be set aside, so it was not replaced: %3")
+                 .arg(Utility::octetsToString(newSize), Utility::octetsToString(previousSize), result.error),
+             ErrorCategory::GenericError);
+        return false;
+    }
+
+    qCInfo(lcPropagateDownload) << "Kept the previous local version of" << _item->_file << "in" << result.location;
+    return true;
 }
 
 void PropagateDownloadFile::updateMetadata(bool isConflict)
