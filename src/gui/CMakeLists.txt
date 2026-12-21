@@ -244,6 +244,8 @@ set(client_SRCS
     activity/activitylistmodel.h
     activity/activitylistmodel.cpp
     tray/asyncimageresponse.cpp
+    tray/remoteimagefetch.h
+    tray/remoteimagefetch.cpp
     tray/trayimageprovider.cpp
     tray/trayaccountmenupolicy.h
     tray/trayactivationpolicy.h

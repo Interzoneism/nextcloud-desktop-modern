@@ -150,6 +150,7 @@ endif()
 
 nextcloud_add_test(TrayAccountPopupPresentation)
 nextcloud_add_test(UserModel)
+nextcloud_add_test(AsyncImageResponse)
 if(NOT APPLE)
     nextcloud_add_test(SystraySyncControlQt)
 endif()
