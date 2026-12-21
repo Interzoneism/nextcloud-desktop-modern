@@ -136,6 +136,46 @@ private Q_SLOTS:
         QCOMPARE(fakeFolder.uploadState().children.count(), 2); // the transfer was done with chunking
     }
 
+    // A proxy such as Cloudflare gives up on the final MOVE after about 100 s and answers 524,
+    // while the server finishes assembling the file. The upload must count as done.
+    void testFinalMoveProxyTimeoutButFileAssembled()
+    {
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        fakeFolder.syncEngine().account()->setCapabilities({ { "dav", QVariantMap{ {"chunking", "1.0"} } } });
+        setChunkSize(fakeFolder.syncEngine(), 1 * 1000 * 1000);
+        const int size = 5 * 1000 * 1000;
+
+        auto moveCount = 0;
+        auto propfindOfFileCount = 0;
+        fakeFolder.setServerOverride([&](QNetworkAccessManager::Operation op, const QNetworkRequest &request, QIODevice *) -> QNetworkReply * {
+            const auto verb = request.attribute(QNetworkRequest::CustomVerbAttribute).toString();
+            if (verb == QLatin1String("MOVE")) {
+                ++moveCount;
+                // The server assembles the file, but the proxy in front of it times out.
+                FakeChunkMoveReply::perform(fakeFolder.uploadState(), fakeFolder.remoteModifier(), request);
+                return new FakeErrorReply(op, request, this, 524, "<html><title>524: A timeout occurred</title></html>");
+            }
+            if (verb == QLatin1String("PROPFIND") && request.url().path().endsWith(QLatin1String("A/a0"))) {
+                ++propfindOfFileCount;
+            }
+            return nullptr;
+        });
+
+        fakeFolder.localModifier().insert("A/a0", size);
+        ItemCompletedSpy completeSpy(fakeFolder);
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(moveCount, 1);
+        QVERIFY(propfindOfFileCount >= 1);
+        QCOMPARE(completeSpy.findItem("A/a0")->_status, SyncFileItem::Success);
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+        QCOMPARE(fakeFolder.currentRemoteState().find("A/a0")->size, size);
+
+        // Nothing is uploaded again on the next sync.
+        moveCount = 0;
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(moveCount, 0);
+    }
+
     void testDestinationHeaderPercentEncoding()
     {
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};

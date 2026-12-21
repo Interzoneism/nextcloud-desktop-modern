@@ -21,6 +21,8 @@
 
 #include <QNetworkAccessManager>
 #include <QFileInfo>
+#include <QTimer>
+#include <QDateTime>
 #include <QDir>
 #include <cmath>
 #include <cstring>
@@ -505,6 +507,16 @@ void PropagateUploadFileNG::slotMoveJobFinished()
     _item->_requestId = job->requestId();
 
     if (err != QNetworkReply::NoError) {
+        if (_item->_httpErrorCode == 524 || _item->_httpErrorCode == 504) {
+            // A proxy gave up waiting, but the server usually keeps assembling the file.
+            qCWarning(lcPropagateUploadNG) << "Final MOVE of" << _item->_file << "timed out at a proxy with HTTP" << _item->_httpErrorCode
+                                           << "; checking whether the server finished assembling the file";
+            _moveTimeoutError = job->errorString();
+            _assembledFileChecks = 0;
+            propagator()->_activeJobList.append(this);
+            checkAssembledFileOnServer();
+            return;
+        }
         commonErrorHandling(job);
         const auto exceptionParsed = getExceptionFromReply(job->reply());
         _item->_errorExceptionName = exceptionParsed.first;
@@ -557,6 +569,115 @@ void PropagateUploadFileNG::slotMoveJobFinished()
         return;
     }
     finalize();
+}
+
+void PropagateUploadFileNG::checkAssembledFileOnServer()
+{
+    if (propagator()->_abortRequested) {
+        propagator()->_activeJobList.removeOne(this);
+        return;
+    }
+
+    ++_assembledFileChecks;
+    const auto remotePath = propagator()->fullRemotePath(_fileToUpload._file);
+    qCInfo(lcPropagateUploadNG) << "Checking the server for the assembled file" << remotePath << "attempt" << _assembledFileChecks;
+
+    const auto job = new PropfindJob(propagator()->account(), remotePath, this);
+    job->setProperties({QByteArrayLiteral("getetag"),
+                        QByteArrayLiteral("getcontentlength"),
+                        QByteArrayLiteral("getlastmodified"),
+                        QByteArrayLiteral("http://owncloud.org/ns:id"),
+                        QByteArrayLiteral("http://owncloud.org/ns:checksums")});
+    connect(job, &PropfindJob::result, this, [this](const QVariantMap &properties) {
+        if (!serverFileMatchesUpload(properties)) {
+            retryAssembledFileCheckOrFail();
+            return;
+        }
+
+        qCInfo(lcPropagateUploadNG) << "The server finished assembling" << _item->_file << "after the proxy timeout; treating the upload as done";
+        propagator()->_activeJobList.removeOne(this);
+
+        const auto fileId = properties.value(QStringLiteral("id")).toByteArray();
+        if (!_item->_fileId.isEmpty() && _item->_fileId != fileId) {
+            qCWarning(lcPropagateUploadNG) << "File ID changed!" << _item->_fileId << fileId;
+        }
+        _item->_fileId = fileId;
+
+        if (SyncJournalFileRecord oldRecord; propagator()->_journal->getFileRecord(_item->destination(), &oldRecord) && oldRecord.isValid()) {
+            if (oldRecord._etag != _item->_etag) {
+                _item->updateLockStateFromDbRecord(oldRecord);
+            }
+        }
+        _item->_etag = parseEtag(properties.value(QStringLiteral("getetag")).toByteArray().constData());
+        _item->_httpErrorCode = 201;
+
+        // Best effort: remove the chunk folder in case the server did not get to it.
+        const auto cleanupJob = new DeleteJob(propagator()->account(), chunkUploadFolderUrl(), {}, propagator());
+        cleanupJob->start();
+
+        finalize();
+    });
+    connect(job, &PropfindJob::finishedWithError, this, [this](QNetworkReply *reply) {
+        qCInfo(lcPropagateUploadNG) << "The assembled file is not on the server yet" << _item->_file
+                                    << (reply ? reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() : 0);
+        retryAssembledFileCheckOrFail();
+    });
+    job->start();
+}
+
+bool PropagateUploadFileNG::serverFileMatchesUpload(const QVariantMap &properties) const
+{
+    const auto etag = properties.value(QStringLiteral("getetag")).toString();
+    const auto fileId = properties.value(QStringLiteral("id")).toString();
+    if (etag.isEmpty() || fileId.isEmpty()) {
+        qCInfo(lcPropagateUploadNG) << "Server file has no etag or file id yet" << _item->_file;
+        return false;
+    }
+
+    bool sizeOk = false;
+    const auto size = properties.value(QStringLiteral("getcontentlength")).toString().toLongLong(&sizeOk);
+    if (!sizeOk || size != _fileToUpload._size) {
+        qCInfo(lcPropagateUploadNG) << "Server file size" << size << "does not match the upload" << _fileToUpload._size << _item->_file;
+        return false;
+    }
+
+    // The checksum we sent with the MOVE is stored by the server, so it tells our upload apart
+    // from an older file of the same size. Without one, fall back to the modification time.
+    const auto serverChecksums = properties.value(QStringLiteral("checksums")).toString();
+    if (!_transmissionChecksumHeader.isEmpty() && !serverChecksums.isEmpty()) {
+        const auto matches = serverChecksums.contains(QString::fromLatin1(_transmissionChecksumHeader), Qt::CaseInsensitive);
+        if (!matches) {
+            qCInfo(lcPropagateUploadNG) << "Server file checksum" << serverChecksums << "does not match the upload" << _transmissionChecksumHeader << _item->_file;
+        }
+        return matches;
+    }
+
+    const auto lastModified = QDateTime::fromString(properties.value(QStringLiteral("getlastmodified")).toString(), Qt::RFC2822Date);
+    const auto mtimeMatches = lastModified.isValid() && lastModified.toSecsSinceEpoch() == static_cast<qint64>(_item->_modtime);
+    if (!mtimeMatches) {
+        qCInfo(lcPropagateUploadNG) << "Server file modification time" << lastModified << "does not match the upload" << _item->_modtime << _item->_file;
+    }
+    return mtimeMatches;
+}
+
+void PropagateUploadFileNG::retryAssembledFileCheckOrFail()
+{
+    // The server assembles roughly as fast as it can copy the file, so a few minutes covers
+    // files of many gigabytes. If it still is not there, the next sync will look again.
+    constexpr auto maxChecks = 20;
+    constexpr auto checkIntervalMs = 15000;
+
+    if (_assembledFileChecks < maxChecks && !propagator()->_abortRequested) {
+        QTimer::singleShot(checkIntervalMs, this, &PropagateUploadFileNG::checkAssembledFileOnServer);
+        return;
+    }
+
+    propagator()->_activeJobList.removeOne(this);
+    qCWarning(lcPropagateUploadNG) << "The assembled file did not show up on the server after the proxy timeout" << _item->_file;
+    abortWithError(SyncFileItem::NormalError,
+                   tr("%1 The file had not appeared on the server after %2 minutes of checking; the next sync will check again.")
+                       .arg(_moveTimeoutError)
+                       .arg(maxChecks * checkIntervalMs / 60000));
 }
 
 void PropagateUploadFileNG::slotUploadProgress(qint64 sent, qint64 total)
