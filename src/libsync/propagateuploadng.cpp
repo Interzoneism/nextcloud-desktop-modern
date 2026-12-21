@@ -652,7 +652,10 @@ bool PropagateUploadFileNG::serverFileMatchesUpload(const QVariantMap &propertie
         return matches;
     }
 
-    const auto lastModified = QDateTime::fromString(properties.value(QStringLiteral("getlastmodified")).toString(), Qt::RFC2822Date);
+    // Qt's RFC 2822 parser does not accept the "GMT" zone that WebDAV servers send.
+    auto lastModifiedValue = properties.value(QStringLiteral("getlastmodified")).toString();
+    lastModifiedValue.replace(QStringLiteral("GMT"), QStringLiteral("+0000"));
+    const auto lastModified = QDateTime::fromString(lastModifiedValue, Qt::RFC2822Date);
     const auto mtimeMatches = lastModified.isValid() && lastModified.toSecsSinceEpoch() == static_cast<qint64>(_item->_modtime);
     if (!mtimeMatches) {
         qCInfo(lcPropagateUploadNG) << "Server file modification time" << lastModified << "does not match the upload" << _item->_modtime << _item->_file;
