@@ -513,6 +513,10 @@ void PropagateUploadFileNG::slotMoveJobFinished()
                                            << "; checking whether the server finished assembling the file";
             _moveTimeoutError = job->errorString();
             _assembledFileChecks = 0;
+            // The server may still be reading the chunks. Forget this upload so that no later
+            // sync deletes its chunk folder (or resumes into it) while the assembly runs: that
+            // once truncated a 4.5 GB file to its first chunk. The server cleans up the folder.
+            propagator()->_journal->setUploadInfo(_item->_file, SyncJournalDb::UploadInfo());
             propagator()->_activeJobList.append(this);
             checkAssembledFileOnServer();
             return;
@@ -610,10 +614,6 @@ void PropagateUploadFileNG::checkAssembledFileOnServer()
         }
         _item->_etag = parseEtag(properties.value(QStringLiteral("getetag")).toByteArray().constData());
         _item->_httpErrorCode = 201;
-
-        // Best effort: remove the chunk folder in case the server did not get to it.
-        const auto cleanupJob = new DeleteJob(propagator()->account(), chunkUploadFolderUrl(), {}, propagator());
-        cleanupJob->start();
 
         finalize();
     });

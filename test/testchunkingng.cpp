@@ -147,6 +147,7 @@ private Q_SLOTS:
 
         auto moveCount = 0;
         auto propfindOfFileCount = 0;
+        auto uploadFolderDeletes = 0;
         fakeFolder.setServerOverride([&](QNetworkAccessManager::Operation op, const QNetworkRequest &request, QIODevice *) -> QNetworkReply * {
             const auto verb = request.attribute(QNetworkRequest::CustomVerbAttribute).toString();
             if (verb == QLatin1String("MOVE")) {
@@ -157,6 +158,10 @@ private Q_SLOTS:
             }
             if (verb == QLatin1String("PROPFIND") && request.url().path().endsWith(QLatin1String("A/a0"))) {
                 ++propfindOfFileCount;
+            }
+            if (op == QNetworkAccessManager::DeleteOperation && request.url().path().contains(QLatin1String("/uploads/"))) {
+                // The server may still be assembling: deleting its chunks truncates the file.
+                ++uploadFolderDeletes;
             }
             return nullptr;
         });
@@ -170,10 +175,11 @@ private Q_SLOTS:
         QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
         QCOMPARE(fakeFolder.currentRemoteState().find("A/a0")->size, size);
 
-        // Nothing is uploaded again on the next sync.
+        // Nothing is uploaded again on the next sync, and the chunk folder is never deleted.
         moveCount = 0;
         QVERIFY(fakeFolder.syncOnce());
         QCOMPARE(moveCount, 0);
+        QCOMPARE(uploadFolderDeletes, 0);
     }
 
     void testDestinationHeaderPercentEncoding()
