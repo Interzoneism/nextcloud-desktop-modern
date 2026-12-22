@@ -21,7 +21,7 @@ jobs:
       CRAFT_TARGET: windows-msvc2022_64-cl
       CRAFT_MASTER_LOCATION: ${{ github.workspace }}\CraftMaster
       CRAFT_MASTER_CONFIG: ${{ github.workspace }}\craftmaster.ini
-      PYTHON_VERSION: '3.12'
+      PYTHON_VERSION: '3.14'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,7 +73,7 @@ jobs:
             ${{ env.CRAFT_MASTER_CONFIG }}
             ${{ github.workspace }}\craft-clone
             ${{ github.workspace }}\${{ env.CRAFT_TARGET }}
-          key: ${{ runner.os }}-craft-v1-${{ env.CRAFT_TARGET }}-python-${{ env.PYTHON_VERSION }}-${{ steps.craft-revisions.outputs.key }}
+          key: ${{ runner.os }}-craft-v2-${{ env.CRAFT_TARGET }}-python-${{ env.PYTHON_VERSION }}-${{ steps.craft-revisions.outputs.key }}
 
       - name: Install Craft Master with Nextcloud Client Deps
         if: steps.craft-cache.outputs.cache-hit != 'true'
@@ -82,7 +82,7 @@ jobs:
           & cmd /C "git clone -q --depth=1 https://github.com/KDE/craftmaster.git ${{ env.CRAFT_MASTER_LOCATION }} 2>&1"
           
           function craft() {
-              python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
+              & "$Env:Python3_ROOT_DIR\python.exe" "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
               if($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
           }
           
@@ -90,6 +90,7 @@ jobs:
           craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-nextcloud.git|${{ steps.craft-revisions.outputs.nextcloud_ref }}|"
           craft craft
           craft --install-deps nextcloud-client
+          craft libs/qt6/qthttpserver
 
       - name: Save Craft dependencies
         if: steps.craft-cache.outputs.cache-hit != 'true'
@@ -100,12 +101,12 @@ jobs:
             ${{ env.CRAFT_MASTER_CONFIG }}
             ${{ github.workspace }}\craft-clone
             ${{ github.workspace }}\${{ env.CRAFT_TARGET }}
-          key: ${{ runner.os }}-craft-v1-${{ env.CRAFT_TARGET }}-python-${{ env.PYTHON_VERSION }}-${{ steps.craft-revisions.outputs.key }}
+          key: ${{ runner.os }}-craft-v2-${{ env.CRAFT_TARGET }}-python-${{ env.PYTHON_VERSION }}-${{ steps.craft-revisions.outputs.key }}
 
-      - name: Install inkscape and sccache
+      - name: Install sccache
         shell: pwsh
         run: |
-          choco install inkscape sccache -y --no-progress
+          choco install sccache -y --no-progress
 
       - name: Restore compiler cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -129,7 +130,7 @@ jobs:
           SCCACHE_CACHE_SIZE: 3G
         run: |
           function craft() {
-              python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
+              & "$Env:Python3_ROOT_DIR\python.exe" "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
               if($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
           }
 
@@ -150,7 +151,7 @@ jobs:
         shell: pwsh
         run: |
           function craft() {
-              python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
+              & "$Env:Python3_ROOT_DIR\python.exe" "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
               if($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
           }
 
@@ -161,8 +162,9 @@ jobs:
               $content = "import os`n" + $content
           }
           # Install as "Nextcloud Modern" (own folder, shortcut and uninstall entry) so it never mixes with the official client.
+          # Craft only writes a Start menu shortcut for the "executable" define; its Start menu page lets the user decline it.
           if ($content -notmatch 'Nextcloud Modern') {
-              $content = $content -replace '(?m)^(\s*)self\.defines\["appname"\] = "nextcloud"\s*$', ('$1self.defines["appname"] = "nextcloud"' + "`n" + '$1self.defines["productname"] = "Nextcloud Modern"')
+              $content = $content -replace '(?m)^(\s*)self\.defines\["appname"\] = "nextcloud"\s*$', ('$1self.defines["appname"] = "nextcloud"' + "`n" + '$1self.defines["productname"] = "Nextcloud Modern"' + "`n" + '$1self.defines["executable"] = "bin/nextcloud.exe"')
           }
           if ($content -notmatch 'Nextcloud Modern') {
               throw "Could not set the installer product name in $blueprint"
