@@ -514,6 +514,7 @@ void LsColJob::start()
     QNetworkRequest req;
     req.setDecompressedSafetyCheckThreshold(-1); // TODO: make use of Nextcloud 31+'s pagination feature and re-enable this
     req.setRawHeader("Depth", "1");
+    req.setRawHeader("Prefer", "return=minimal");
     QByteArray xml("<?xml version=\"1.0\" ?>\n"
                    "<d:propfind xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\">\n"
                    "  <d:prop>\n"
@@ -754,6 +755,11 @@ PropfindJob::PropfindJob(AccountPtr account, const QString &path, QObject *paren
 
 void PropfindJob::start()
 {
+    startWithUrl(makeDavUrl(path()));
+}
+
+void PropfindJob::startWithUrl(const QUrl &url)
+{
     const auto properties = _properties;
 
     if (properties.isEmpty()) {
@@ -783,7 +789,7 @@ void PropfindJob::start()
     const auto buf = new QBuffer(this);
     buf->setData(xml);
     buf->open(QIODevice::ReadOnly);
-    sendRequest("PROPFIND", makeDavUrl(path()), req, buf);
+    sendRequest("PROPFIND", url, req, buf);
 
     AbstractNetworkJob::start();
 }

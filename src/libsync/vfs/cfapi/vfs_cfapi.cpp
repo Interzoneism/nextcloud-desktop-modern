@@ -459,7 +459,7 @@ void VfsCfApi::cancelHydration(const QString &requestId, const QString & /*path*
     }
 }
 
-void VfsCfApi::requestHydration(const QString &requestId, const QString &path)
+int VfsCfApi::requestHydration(const QString &requestId, const QString &path)
 {
     qCInfo(lcCfApi) << "Received request to hydrate" << path << requestId;
     const auto root = QDir::toNativeSeparators(params().filesystemPath);
@@ -473,7 +473,7 @@ void VfsCfApi::requestHydration(const QString &requestId, const QString &path)
     if (!journal->getFileRecord(relativePath, &record) || !record.isValid()) {
         qCInfo(lcCfApi) << "Couldn't hydrate, did not find file in db";
         Q_EMIT hydrationRequestFailed(requestId);
-        return;
+        return HydrationRequestFailed;
     }
 
     bool isNotVirtualFileFailure = false;
@@ -490,11 +490,11 @@ void VfsCfApi::requestHydration(const QString &requestId, const QString &path)
     if (isNotVirtualFileFailure) {
         qCWarning(lcCfApi) << "Couldn't hydrate, the file is not virtual";
         Q_EMIT hydrationRequestFailed(requestId);
-        return;
+        return HydrationRequestFailed;
     }
 
     // All good, let's hydrate now
-    scheduleHydrationJob(requestId, relativePath, record);
+    return scheduleHydrationJob(requestId, relativePath, record);
 }
 
 void VfsCfApi::fileStatusChanged(const QString &systemFileName, SyncFileStatus fileStatus)
@@ -503,16 +503,29 @@ void VfsCfApi::fileStatusChanged(const QString &systemFileName, SyncFileStatus f
     Q_UNUSED(fileStatus);
 }
 
-void VfsCfApi::scheduleHydrationJob(const QString &requestId, const QString &folderPath, const SyncJournalFileRecord &record)
+VfsCfApi::HydrationRequestResult VfsCfApi::scheduleHydrationJob(const QString &requestId, const QString &folderPath, const SyncJournalFileRecord &record)
 {
-    const auto jobAlreadyScheduled = std::any_of(std::cbegin(d->hydrationJobs), std::cend(d->hydrationJobs), [=](HydrationJob *job) {
-        return job->requestId() == requestId || job->folderPath() == folderPath;
+    if (const auto runningJob = findHydrationJob(requestId)) {
+        // Same transfer key: the OS asks for another range of a file that is already being
+        // downloaded. The running job streams the whole file, which covers that range too.
+        // Starting a second download here once made two GET jobs share one hydration job
+        // and crashed the client when the first of them finished.
+        if (runningJob->hasFinished()) {
+            qCInfo(lcCfApi) << "The OS submitted again a hydration request which already finished" << requestId << folderPath << runningJob->status();
+            return runningJob->status() == HydrationJob::Success ? HydrationAlreadySucceeded : HydrationRequestFailed;
+        }
+        qCInfo(lcCfApi) << "The OS submitted again a hydration request which is already on-going, waiting for it" << requestId << folderPath;
+        return HydrationAlreadyRunning;
+    }
+
+    const auto otherJobForSameFile = std::any_of(std::cbegin(d->hydrationJobs), std::cend(d->hydrationJobs), [=](HydrationJob *job) {
+        return job->folderPath() == folderPath;
     });
 
-    if (jobAlreadyScheduled) {
-        qCWarning(lcCfApi) << "The OS submitted again a hydration request which is already on-going" << requestId << folderPath;
+    if (otherJobForSameFile) {
+        qCWarning(lcCfApi) << "The OS submitted a new hydration request for a file which is already being hydrated" << requestId << folderPath;
         Q_EMIT hydrationRequestFailed(requestId);
-        return;
+        return HydrationRequestFailed;
     }
 
     if (d->hydrationJobs.isEmpty()) {
@@ -532,14 +545,27 @@ void VfsCfApi::scheduleHydrationJob(const QString &requestId, const QString &fol
     connect(job, &HydrationJob::finished, this, &VfsCfApi::onHydrationJobFinished);
     d->hydrationJobs << job;
     job->start();
+    if (job->hasFinished()) {
+        // start() failed and already reported it. Nobody will finalize this job, so drop it
+        // here; otherwise later requests for this file would be refused as already running.
+        qCWarning(lcCfApi) << "Hydration job failed to start" << requestId << folderPath;
+        d->hydrationJobs.removeAll(job);
+        job->deleteLater();
+        if (d->hydrationJobs.isEmpty()) {
+            Q_EMIT doneHydrating();
+        }
+        Q_EMIT hydrationRequestFailed(requestId);
+        return HydrationRequestFailed;
+    }
     Q_EMIT hydrationRequestReady(requestId);
+    return HydrationStarted;
 }
 
 void VfsCfApi::onHydrationJobFinished(HydrationJob *job)
 {
     Q_ASSERT(d->hydrationJobs.contains(job));
     qCInfo(lcCfApi) << "Hydration job finished" << job->requestId() << job->folderPath() << job->status();
-    Q_EMIT hydrationRequestFinished(job->requestId());
+    Q_EMIT hydrationRequestFinished(job->requestId(), job->status());
     if (!job->errorString().isEmpty()) {
         params().account->reportClientStatus(ClientStatusReportingStatus::DownloadError_Virtual_File_Hydration_Failure);
         Q_EMIT failureHydrating(job->errorCode(), job->statusCode(), job->errorString(), job->folderPath());

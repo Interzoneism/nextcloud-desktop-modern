@@ -18,6 +18,10 @@
 #include "owncloudgui.h"
 #include "accountmanager.h"
 
+#ifdef NC_MODERN_UI
+#include "modern/theme/settingsstyle.h"
+#endif
+
 #include <QLabel>
 #include <QStandardItemModel>
 #include <QStackedWidget>
@@ -623,6 +627,10 @@ void SettingsDialog::customizeStyle()
             btn->setIcon(icon);
         }
     }
+
+#ifdef NC_MODERN_UI
+    Modern::SettingsStyle::apply(this);
+#endif
 }
 
 class ToolButtonAction : public QWidgetAction

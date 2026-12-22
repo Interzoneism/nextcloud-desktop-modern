@@ -51,6 +51,12 @@ private Q_SLOTS:
         QVERIFY(currVersion < highVersion);
     }
 
+    void testNoOfficialUpdates()
+    {
+        QVERIFY(Updater::updateUrl().isEmpty());
+        QCOMPARE(Updater::instance(), nullptr);
+    }
+
     void testUpdateCheckGating_data()
     {
         QTest::addColumn<bool>("userInitiated");

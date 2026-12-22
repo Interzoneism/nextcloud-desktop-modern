@@ -8,9 +8,14 @@ include(nextcloud_add_test.cmake)
 
 set(CMAKE_AUTOMOC TRUE)
 
+if(NC_MODERN_UI)
+    # Tests of upstream code that the modern build changes check the modern behaviour.
+    add_compile_definitions(NC_MODERN_UI)
+endif()
+
 find_package(Qt${QT_VERSION_MAJOR}Core5Compat ${REQUIRED_QT_VERSION} CONFIG QUIET)
 find_package(Qt${QT_VERSION_MAJOR} OPTIONAL_COMPONENTS HttpServer CONFIG QUIET)
-find_package(Qt${QT_VERSION_MAJOR} ${REQUIRED_QT_VERSION} REQUIRED COMPONENTS QuickTest)
+find_package(Qt${QT_VERSION_MAJOR} ${REQUIRED_QT_VERSION} REQUIRED COMPONENTS QuickTest Svg)
 
 add_library(testutils
   STATIC
@@ -75,6 +80,7 @@ add_dependencies(SyncVirtualFilesTest nextcloudsync_vfs_suffix)
 
 nextcloud_add_test(SyncMove)
 nextcloud_add_test(SyncDelete)
+nextcloud_add_test(SyncSafety)
 nextcloud_add_test(SyncConflict)
 nextcloud_add_test(SyncFileStatusTracker)
 nextcloud_add_test(Download)
@@ -121,6 +127,16 @@ nextcloud_add_test(IconUtils)
 nextcloud_add_test(CustomStateIcons)
 target_compile_definitions(CustomStateIconsTest PRIVATE NEXTCLOUD_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(CustomStateIconsTest PRIVATE Qt::Gui)
+nextcloud_add_test(IconRasterization)
+target_compile_definitions(IconRasterizationTest PRIVATE NEXTCLOUD_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(IconRasterizationTest PRIVATE Qt::Gui Qt::Svg)
+nextcloud_add_test(SvgToPng)
+target_compile_definitions(SvgToPngTest PRIVATE SVGTOPNG_EXECUTABLE="$<TARGET_FILE:svgtopng>")
+add_dependencies(SvgToPngTest svgtopng)
+add_test(NAME AddPngFromSvgTest
+    COMMAND "${CMAKE_CTEST_COMMAND}" --build-and-test "${CMAKE_CURRENT_SOURCE_DIR}/addpngfromsvg" "${CMAKE_CURRENT_BINARY_DIR}/addpngfromsvg"
+        --build-generator "${CMAKE_GENERATOR}" --build-makeprogram "${CMAKE_MAKE_PROGRAM}"
+        --build-options "-DNEXTCLOUD_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
 nextcloud_add_test(NotificationSoundPlayer)
 nextcloud_add_test(SetUserStatusDialog)
 nextcloud_add_test(TrayAccountMenuPolicy)
@@ -144,9 +160,12 @@ endif()
 
 nextcloud_add_test(TrayAccountPopupPresentation)
 nextcloud_add_test(UserModel)
+nextcloud_add_test(AsyncImageResponse)
 if(NOT APPLE)
     nextcloud_add_test(SystraySyncControlQt)
 endif()
+nextcloud_add_test(SystrayActivitiesWindow)
+set_tests_properties(SystrayActivitiesWindowTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 nextcloud_add_test(UnifiedSearchListmodel)
 nextcloud_add_test(AssistantController)
 target_sources(AssistantControllerTest PRIVATE assistant/fakeassistantclient.cpp)
@@ -309,6 +328,11 @@ nextcloud_add_test(BrowserReAuthController)
 nextcloud_add_test(ConnectionValidator)
 nextcloud_add_test(Folder)
 nextcloud_add_test(FolderMan)
+nextcloud_add_test(LeaveShare)
+set_tests_properties(LeaveShareTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+if(WIN32)
+    nextcloud_add_test(SocketApi)
+endif()
 nextcloud_add_test(FolderWizard)
 # folderwizard.h includes the ui_*.h headers generated for nextcloudCore.
 target_include_directories(FolderWizardTest PRIVATE "$<TARGET_PROPERTY:nextcloudCore,BINARY_DIR>/nextcloudCore_autogen/include")
@@ -336,3 +360,7 @@ if (CMOCKA_FOUND)
     include(AddCMockaTest)
     add_subdirectory(csync)
 endif ()
+
+if(NC_MODERN_UI)
+    add_subdirectory(modern)
+endif()

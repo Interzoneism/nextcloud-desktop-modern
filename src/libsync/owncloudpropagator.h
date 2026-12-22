@@ -29,6 +29,7 @@
 #include "common/vfs.h"
 
 #include <deque>
+#include <functional>
 
 namespace OCC {
 
@@ -324,8 +325,6 @@ public:
         _subJobs.appendTask(item);
     }
 
-    void willDeleteItemToClientTrashBin(const SyncFileItemPtr &item);
-
     bool scheduleSelfOrChild() override;
     [[nodiscard]] JobParallelism parallelism() const override;
     void abort(PropagatorJob::AbortType abortType) override
@@ -515,6 +514,18 @@ public:
      */
     bool localFileNameClash(const QString &relfile);
 
+    /**
+     * @brief Turns folders that the server removed back into uploads when they hold local changes.
+     *
+     * A folder that is to be removed locally is uploaded again, with every folder above it that
+     * is to be removed too, when an item inside it is to be uploaded or moved into it.
+     */
+    static void adjustDeletedFoldersWithNewChildren(SyncFileItemVector &items);
+
+    /** @brief Decides which unsynced local items may go with a folder removed on the server, see ExcludedFiles. */
+    void setDisposableLocalItemCheck(std::function<bool(const QString &relativePath, bool isDirectory)> check);
+    [[nodiscard]] bool isDisposableLocalItem(const QString &relativePath, bool isDirectory) const;
+
     /** Check whether a file is properly accessible for upload.
      *
      * It is possible to create files with filenames that differ
@@ -695,9 +706,8 @@ private:
 
     void resetDelayedUploadTasks();
 
-    static void adjustDeletedFoldersWithNewChildren(SyncFileItemVector &items);
-
     AccountPtr _account;
+    std::function<bool(const QString &, bool)> _isDisposableLocalItem;
     QScopedPointer<PropagateRootDirectory> _rootJob;
     SyncOptions _syncOptions;
     bool _jobScheduled = false;

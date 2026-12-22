@@ -497,7 +497,7 @@ bool ProcessDirectoryJob::handleExcluded(const QString &path, const Entries &ent
             item->_errorString = tr("The filename cannot be encoded on your file system.");
             break;
         case CSYNC_FILE_EXCLUDE_SERVER_BLACKLISTED:
-            const auto errorString = tr("The filename is blacklisted on the server.");
+            const auto errorString = tr("The filename is not allowed on the server.");
             QString reasonString;
             if (hasForbiddenFilename) {
                 reasonString = tr("Reason: the entire filename is forbidden.");
@@ -539,6 +539,10 @@ bool ProcessDirectoryJob::handleExcluded(const QString &path, const Entries &ent
 bool ProcessDirectoryJob::canRemoveCaseClashConflictedCopy(const QString &path, const std::map<QString, Entries> &allEntries)
 {
     const auto conflictRecord = _discoveryData->_statedb->caseConflictRecordByPath(path.toUtf8());
+    if (!conflictRecord.isValid() || conflictRecord.initialBasePath.isEmpty()) {
+        return false;
+    }
+
     const auto originalBaseFileName = QFileInfo(QString(_discoveryData->_localDir + "/" + conflictRecord.initialBasePath)).fileName();
 
     if (allEntries.find(originalBaseFileName) == allEntries.end()) {
@@ -1484,7 +1488,8 @@ void ProcessDirectoryJob::processFileAnalyzeLocalInfo(
                     item->_instruction = CSYNC_INSTRUCTION_IGNORE;
                 }
             }
-        } else if (!typeChange && ((dbEntry._modtime == localEntry.modtime && dbEntry._fileSize == localEntry.size) || localEntry.isDirectory)) {
+        } else if (!typeChange && ((dbEntry._modtime == localEntry.modtime && dbEntry._fileSize == localEntry.size) || localEntry.isDirectory)
+                   && !(noServerEntry && isReplacedLocalFile(dbEntry, localEntry))) {
             // Local file unchanged.
             if (noServerEntry) {
 #if !defined QT_NO_DEBUG
@@ -1621,10 +1626,8 @@ void ProcessDirectoryJob::processFileAnalyzeLocalInfo(
         return;
     }
 
-    if (checkNewDeleteConflict(item)) {
-        return;
-    }
-
+    // A new local item inside a folder that the server removed stays and is uploaded:
+    // OwncloudPropagator::adjustDeletedFoldersWithNewChildren() then restores the folder.
     // New local file or rename
     item->_instruction = CSYNC_INSTRUCTION_NEW;
     item->_direction = SyncFileItem::Up;
@@ -2164,14 +2167,16 @@ void ProcessDirectoryJob::processBlacklisted(const PathTuple &path, const OCC::L
     item->_originalFile = path._original;
     item->_inode = localEntry.inode;
     item->_isSelectiveSync = true;
-    if (dbEntry.isValid() && ((dbEntry._modtime == localEntry.modtime && dbEntry._fileSize == localEntry.size) || (localEntry.isDirectory && dbEntry.isDirectory()))) {
+    if (dbEntry.isValid()
+        && ((dbEntry._modtime == localEntry.modtime && dbEntry._fileSize == localEntry.size && !isReplacedLocalFile(dbEntry, localEntry))
+            || (localEntry.isDirectory && dbEntry.isDirectory()))) {
         item->_instruction = CSYNC_INSTRUCTION_REMOVE;
         item->_direction = SyncFileItem::Down;
     } else {
         item->_instruction = CSYNC_INSTRUCTION_IGNORE;
         item->_status = SyncFileItem::FileIgnored;
-        item->_errorString = tr("Ignored because of the \"choose what to sync\" blacklist");
-        qCInfo(lcDisco) << "Ignored because of the \"choose what to sync\" blacklist" << item->_file << "direction" << item->_direction;
+        item->_errorString = tr("Ignored because it is excluded in \"Choose what to sync\"");
+        qCInfo(lcDisco) << "Ignored because it is excluded in \"Choose what to sync\"" << item->_file << "direction" << item->_direction;
         _childIgnored = true;
     }
 
@@ -2713,13 +2718,17 @@ bool ProcessDirectoryJob::maybeRenameForWindowsCompatibility(const QString &abso
     return result;
 }
 
+bool ProcessDirectoryJob::isReplacedLocalFile(const SyncJournalFileRecord &dbEntry, const LocalInfo &localEntry)
+{
+    return !localEntry.isDirectory && !localEntry.isVirtualFile && dbEntry._inode != 0 && localEntry.inode != 0 && dbEntry._inode != localEntry.inode;
+}
+
 bool ProcessDirectoryJob::checkNewDeleteConflict(const SyncFileItemPtr &item) const
 {
     if (_discoveryData->recursiveCheckForDeletedParents(item->_file)) {
-        qCWarning(lcDisco) << "Removing local file inside a remotely deleted folder" << item->_file;
+        qCWarning(lcDisco) << "Skipping new server item inside a deleted folder" << item->_file;
         item->_instruction = CSYNC_INSTRUCTION_REMOVE;
         item->_direction = SyncFileItem::Down;
-        item->_wantsSpecificActions = SyncFileItem::SynchronizationOptions::MoveToClientTrashBin;
         Q_EMIT _discoveryData->itemDiscovered(item);
         return true;
     }

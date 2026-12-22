@@ -131,6 +131,11 @@ int OCC::HydrationJob::statusCode() const
     return _statusCode;
 }
 
+bool OCC::HydrationJob::hasFinished() const
+{
+    return _hasFinished;
+}
+
 QString OCC::HydrationJob::errorString() const
 {
     return _errorString;
@@ -200,14 +205,23 @@ void OCC::HydrationJob::cancel()
 
 void OCC::HydrationJob::emitFinished(Status status)
 {
+    if (_hasFinished) {
+        qCWarning(lcHydration) << "Hydration job already finished, ignoring the new status" << _requestId << _folderPath << _status << status;
+        return;
+    }
+
     _status = status;
     if (_signalSocket) {
         _signalSocket->close();
     }
 
-    if (status == Success) {
+    if (status == Success && _transferDataSocket) {
         connect(_transferDataSocket, &QLocalSocket::disconnected, this, [=, this] {
+            if (_hasFinished) {
+                return;
+            }
             _transferDataSocket->close();
+            _hasFinished = true;
             Q_EMIT finished(this);
         });
         _transferDataSocket->disconnectFromServer();
@@ -218,21 +232,48 @@ void OCC::HydrationJob::emitFinished(Status status)
         _transferDataSocket->close();
     }
 
+    _hasFinished = true;
     Q_EMIT finished(this);
+}
+
+namespace {
+// A hydration job serves exactly one transfer. Any further client that connects to the same
+// server name (for example a second fetch-data callback for the same transfer key) is turned
+// away, so that it can never replace the socket or the GET job of the transfer in progress.
+void rejectExtraConnections(QLocalServer *server, const QString &requestId, const QString &folderPath, const char *serverKind)
+{
+    while (server->hasPendingConnections()) {
+        const auto extraSocket = server->nextPendingConnection();
+        qCWarning(lcHydration) << "Rejecting an extra connection on the" << serverKind << "server, a transfer is already running" << requestId << folderPath;
+        extraSocket->abort();
+        extraSocket->deleteLater();
+    }
+}
 }
 
 void OCC::HydrationJob::onCancellationServerNewConnection()
 {
-    Q_ASSERT(!_signalSocket);
+    if (_signalSocket) {
+        rejectExtraConnections(_signalServer, _requestId, _folderPath, "cancellation");
+        return;
+    }
 
     qCInfo(lcHydration) << "Got new connection on cancellation server" << _requestId << _folderPath;
     _signalSocket = _signalServer->nextPendingConnection();
+    rejectExtraConnections(_signalServer, _requestId, _folderPath, "cancellation");
 }
 
 void OCC::HydrationJob::onNewConnection()
 {
-    Q_ASSERT(!_transferDataSocket);
-    Q_ASSERT(!_job);
+    if (_hasTransferConnection || _hasFinished) {
+        // While an encrypted file waits for its metadata, the first connection is still pending
+        // on the server; it is taken (and the extra ones turned away) once the metadata arrived.
+        if (_transferDataSocket || _hasFinished) {
+            rejectExtraConnections(_transferDataServer, _requestId, _folderPath, "transfer data");
+        }
+        return;
+    }
+    _hasTransferConnection = true;
 
     if (isEncryptedFile()) {
         handleNewConnectionForEncryptedFile();
@@ -308,6 +349,7 @@ void OCC::HydrationJob::slotFetchMetadataJobFinished(int statusCode, const QStri
         if (encryptedFileExactName == file.encryptedFilename) {
             qCDebug(lcHydration) << "Found matching encrypted metadata for file, starting download" << _requestId << _folderPath;
             _transferDataSocket = _transferDataServer->nextPendingConnection();
+            rejectExtraConnections(_transferDataServer, _requestId, _folderPath, "transfer data");
             _job = new GETEncryptedFileJob(_account, Utility::trailingSlashPath(_remoteSyncRootPath) + e2eMangledName(), _transferDataSocket, {}, {}, 0, file, this);
             if (_fileTotalSize >= 0) {
                 _job->setDecompressionThresholdBase(_fileTotalSize);
@@ -322,6 +364,12 @@ void OCC::HydrationJob::slotFetchMetadataJobFinished(int statusCode, const QStri
 
 void OCC::HydrationJob::onGetFinished()
 {
+    const auto finishedJob = qobject_cast<GETFileJob *>(sender());
+    if (!_job || (finishedJob && finishedJob != _job)) {
+        qCWarning(lcHydration) << "Ignoring a GET job that is not the transfer of this hydration" << _requestId << _folderPath;
+        return;
+    }
+
     _errorCode = _job->reply()->error();
     _statusCode = _job->reply()->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (_errorCode != 0 || (_statusCode != 200 && _statusCode != 204)) {
@@ -353,6 +401,7 @@ void OCC::HydrationJob::handleNewConnection()
 {
     qCInfo(lcHydration) << "Got new connection starting GETFileJob" << _requestId << _folderPath;
     _transferDataSocket = _transferDataServer->nextPendingConnection();
+    rejectExtraConnections(_transferDataServer, _requestId, _folderPath, "transfer data");
     _job = new GETFileJob(_account, Utility::trailingSlashPath(_remoteSyncRootPath) + _folderPath, _transferDataSocket, {}, {}, 0, this);
     if (_fileTotalSize >= 0) {
         _job->setDecompressionThresholdBase(_fileTotalSize);

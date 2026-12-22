@@ -13,6 +13,7 @@
 #include <QStringList>
 #include <QMimeDatabase>
 #include <QColor>
+#include <QUrl>
 
 namespace OCC {
 
@@ -64,6 +65,8 @@ public:
     [[nodiscard]] bool ncAssistantEnabled() const;
     [[nodiscard]] QColor serverColor() const;
     [[nodiscard]] QColor serverTextColor() const;
+    /// URL of the server's theming logo, meant to be drawn on serverColor(); empty when the server sends none.
+    [[nodiscard]] QUrl serverLogo() const;
 
     /// Returns which kind of push notifications are available
     [[nodiscard]] PushNotificationTypes availablePushNotifications() const;

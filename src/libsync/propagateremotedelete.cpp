@@ -5,6 +5,7 @@
  */
 
 #include "propagateremotedelete.h"
+#include "syncactionlog.h"
 #include "propagateremotedeleteencrypted.h"
 #include "propagateremotedeleteencryptedrootfolder.h"
 #include "owncloudpropagator_p.h"
@@ -13,6 +14,8 @@
 #include "common/asserts.h"
 
 #include <QLoggingCategory>
+
+using namespace Qt::StringLiterals;
 
 namespace OCC {
 
@@ -129,6 +132,10 @@ void PropagateRemoteDelete::slotDeleteJobFinished()
 
     propagator()->_journal->commit("Remote Remove");
 
+    SyncActionLog::record(u"remote-delete"_s,
+                          propagator()->localPath(),
+                          _item->_file,
+                          {{u"reason"_s, _item->_discoveryResult}, {u"httpStatus"_s, httpStatus}});
     done(SyncFileItem::Success, {}, ErrorCategory::NoError);
 }
 }

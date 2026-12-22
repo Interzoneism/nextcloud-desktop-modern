@@ -42,7 +42,6 @@ public:
     enum class SynchronizationOptions {
         NormalSynchronization,
         WantsPermanentDeletion,
-        MoveToClientTrashBin,
     };
     Q_ENUM(SynchronizationOptions)
 

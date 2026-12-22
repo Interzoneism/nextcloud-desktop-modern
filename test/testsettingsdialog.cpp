@@ -10,23 +10,38 @@
 #include "accountsettings.h"
 #include "common/vfs.h"
 #include "configfile.h"
-#include "creds/dummycredentials.h"
 #include "folderman.h"
+#include "ignorelisteditor.h"
+#include "syncenginetestutils.h"
 #include "systray.h"
+#include "theme.h"
+
+#ifdef NC_MODERN_UI
+#include "modern/theme/settingsstyle.h"
+#endif
 
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QContextMenuEvent>
+#include <QFile>
 #include <QFrame>
 #include <QGroupBox>
 #include <QLabel>
+#include <QMenu>
+#include <QPointer>
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolBar>
+#include <QTreeView>
+
+#include <algorithm>
+#include <memory>
 
 class TestSettingsDialog : public QObject
 {
@@ -34,6 +49,24 @@ class TestSettingsDialog : public QObject
 
     QTemporaryDir _configDir;
     QPalette _originalPalette;
+
+    static OCC::AccountPtr offlineAccount()
+    {
+        using namespace Qt::StringLiterals;
+
+        const auto network = new FakeQNAM({});
+        network->setOverride([network](QNetworkAccessManager::Operation operation, const QNetworkRequest &request, QIODevice *) {
+            return new FakeErrorReply(operation, request, network, 503);
+        });
+        const auto credentials = new FakeCredentials(network);
+        credentials->setUserName(u"alice"_s);
+
+        const auto account = OCC::Account::create();
+        account->setUrl(QUrl(u"https://example.invalid"_s));
+        account->setDavUser(credentials->user());
+        account->setCredentials(credentials);
+        return account;
+    }
 
 private Q_SLOTS:
     void initTestCase()
@@ -96,8 +129,16 @@ private Q_SLOTS:
         QVERIFY(panel);
         QVERIFY(navigation);
         QCOMPARE(dialog.palette().color(QPalette::Window), window);
+#ifdef NC_MODERN_UI
+        // The modern style draws panels as cards on the window color and leaves the navigation on the window.
+        Q_UNUSED(expected)
+        const auto modernPalette = OCC::Modern::SettingsStyle::paletteFor(palette, OCC::Theme::instance()->wizardHeaderBackgroundColor());
+        QCOMPARE(panel->palette().color(QPalette::Window), modernPalette.card);
+        QCOMPARE(navigation->palette().color(QPalette::Window), window);
+#else
         QCOMPARE(panel->palette().color(QPalette::Window), expected);
         QCOMPARE(navigation->palette().color(QPalette::Window), expected);
+#endif
     }
 
     void panelColorsFollowApplicationPalette()
@@ -109,16 +150,18 @@ private Q_SLOTS:
 
         for (const auto dark : {false, true, false}) {
             const auto background = QColor(dark ? "#202020" : "#ffffff");
-#ifdef Q_OS_WIN
-            const auto expected = background;
-#else
-            const auto expected = QColor(dark ? "#2d2d2d" : "#f7f7f7");
-#endif
             auto palette = _originalPalette;
             palette.setColor(QPalette::Window, background);
             palette.setColor(QPalette::WindowText, dark ? Qt::white : Qt::black);
             palette.setColor(QPalette::Light, background);
             palette.setColor(QPalette::AlternateBase, background);
+#if defined(NC_MODERN_UI)
+            const auto expected = OCC::Modern::SettingsStyle::paletteFor(palette, OCC::Theme::instance()->wizardHeaderBackgroundColor()).card;
+#elif defined(Q_OS_WIN)
+            const auto expected = background;
+#else
+            const auto expected = QColor(dark ? "#2d2d2d" : "#f7f7f7");
+#endif
             QApplication::setPalette(palette);
 
             QTRY_COMPARE(dialog.palette().color(QPalette::Window), background);
@@ -142,10 +185,7 @@ private Q_SLOTS:
         auto *const accountManager = OCC::AccountManager::instance();
         QVERIFY(accountManager->accounts().isEmpty());
 
-        auto account = OCC::Account::create();
-        account->setUrl(QUrl(QStringLiteral("https://cloud.example.com")));
-        account->setDavUser(QStringLiteral("alice"));
-        const auto accountState = accountManager->addAccount(account);
+        const auto accountState = accountManager->addAccount(offlineAccount());
         const auto removeAccount = qScopeGuard([accountManager, accountState] {
             accountManager->removeAccountState(accountState);
         });
@@ -178,6 +218,109 @@ private Q_SLOTS:
         QCOMPARE(shortcutsPanel->palette().color(QPalette::Window), statusPanel->palette().color(QPalette::Window));
     }
 
+    void folderExclusionLinkOpensGlobalEditorAndPreservesEdits()
+    {
+        using namespace Qt::StringLiterals;
+
+        QTemporaryDir syncRoot;
+        QVERIFY(syncRoot.isValid());
+        QFile rules(syncRoot.filePath(u".sync-exclude.lst"_s));
+        QVERIFY(rules.open(QIODevice::WriteOnly));
+        QCOMPARE(rules.write("*.bak\n"), 6);
+        rules.close();
+
+        const auto manager = OCC::AccountManager::instance();
+        const auto state = manager->addAccount(offlineAccount());
+        const auto removeAccount = qScopeGuard([&] {
+            manager->removeAccountState(state);
+        });
+        OCC::FolderDefinition definition;
+        definition.alias = u"Documents"_s;
+        definition.localPath = syncRoot.path() + u'/';
+        definition.targetPath = u"/"_s;
+        definition.paused = true;
+        const auto folders = OCC::FolderMan::instance();
+        const auto folder = folders->addFolder(state, definition);
+        QVERIFY(folder);
+        const auto removeFolder = qScopeGuard([&] {
+            folders->removeFolder(folder);
+        });
+
+        auto settings = std::make_unique<OCC::SettingsDialog>(nullptr);
+        settings->show();
+        settings->showAccount(state);
+        const auto tree = settings->currentPage()->findChild<QTreeView *>(u"_folderList"_s);
+        QVERIFY(tree);
+        const auto position = tree->visualRect(tree->model()->index(0, 0)).center();
+        QContextMenuEvent contextMenu(QContextMenuEvent::Mouse, position, tree->viewport()->mapToGlobal(position));
+        QApplication::sendEvent(tree->viewport(), &contextMenu);
+        const auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        QVERIFY(menu);
+        const auto actions = menu->actions();
+        const auto edit = std::ranges::find(actions, OCC::AccountSettings::tr("Edit Ignored Files"), &QAction::text);
+        QVERIFY(edit != actions.end());
+        menu->setActiveAction(*edit);
+        QTest::keyClick(menu, Qt::Key_Return);
+
+        QPointer<OCC::IgnoreListEditor> editor = qobject_cast<OCC::IgnoreListEditor *>(QApplication::activeModalWidget());
+        QVERIFY(editor && editor->isVisible());
+        const auto table = editor->findChild<QTableWidget *>();
+        const auto removeAll = editor->findChild<QAbstractButton *>(u"removeAllPushButton"_s);
+        QVERIFY(table && removeAll);
+        QCOMPARE(table->rowCount(), 1);
+        removeAll->click();
+        QCOMPARE(table->rowCount(), 0);
+
+        const auto link = editor->findChild<QLabel *>(u"ignorePatternsDescription"_s);
+        QVERIFY(link);
+        link->setFocus(Qt::TabFocusReason);
+        if (!link->hasSelectedText()) {
+            QTest::keyClick(link, Qt::Key_Tab);
+        }
+        QTest::keyClick(link, Qt::Key_Return);
+        const auto global = qobject_cast<OCC::IgnoreListEditor *>(QApplication::activeModalWidget());
+        QVERIFY(global && global != editor.data() && global->isVisible());
+        QCOMPARE(global->parentWidget(), editor.data());
+        const auto globalControls = global->findChild<QWidget *>(u"globalIgnoreSettingsPanelContents"_s);
+        QVERIFY(globalControls && globalControls->isVisible());
+
+        QTest::keyClick(global, Qt::Key_Escape);
+        QTRY_COMPARE(QApplication::activeModalWidget(), editor.data());
+        QCOMPARE(table->rowCount(), 0);
+        QVERIFY(rules.open(QIODevice::ReadOnly));
+        QCOMPARE(rules.readAll(), "*.bak\n"_ba);
+        settings.reset();
+        QVERIFY(editor.isNull());
+    }
+
+    void autostartLinuxNote()
+    {
+        using namespace Qt::StringLiterals;
+
+        OCC::SettingsDialog dialog(nullptr);
+        const auto autostartSwitch = dialog.findChild<QAbstractButton *>(u"autostartCheckBox"_s);
+        const auto banner = dialog.findChild<QWidget *>(u"autostartLinuxNoteBanner"_s);
+        const auto icon = dialog.findChild<QLabel *>(u"autostartLinuxNoteIcon"_s);
+        const auto note = dialog.findChild<QLabel *>(u"autostartLinuxNoteLabel"_s);
+        QVERIFY(autostartSwitch);
+        QVERIFY(banner);
+        QVERIFY(icon);
+        QVERIFY(note);
+
+        autostartSwitch->setChecked(true);
+        QVERIFY(banner->isHidden());
+
+        autostartSwitch->setChecked(false);
+#ifdef Q_OS_LINUX
+        QVERIFY(!banner->isHidden());
+        QVERIFY(!icon->pixmap().isNull());
+        QVERIFY(note->openExternalLinks());
+        QVERIFY(note->text().contains(u"/desktop/autostart.html\""_s));
+#else
+        QVERIFY(banner->isHidden());
+#endif
+    }
+
     void moveFilesToTrashVfsWarningVisibility()
     {
         using namespace Qt::StringLiterals;
@@ -198,6 +341,14 @@ private Q_SLOTS:
         QVERIFY(label);
         QVERIFY(!label->text().isEmpty());
 
+#ifdef NC_MODERN_UI
+        // Removed files always go to the Recycle Bin, so the setting is hidden.
+        moveToTrashSwitch->setChecked(true);
+        QVERIFY(moveToTrashSwitch->isHidden());
+        QVERIFY(banner->isHidden());
+        return;
+#endif
+
         moveToTrashSwitch->setChecked(true);
         QVERIFY(banner->isHidden());
 
@@ -205,14 +356,8 @@ private Q_SLOTS:
         QVERIFY(OCC::isVfsPluginAvailable(OCC::Vfs::WindowsCfApi));
         auto syncRoot = QTemporaryDir{};
         QVERIFY(syncRoot.isValid());
-        auto account = OCC::Account::create();
-        account->setUrl(QUrl(u"https://cloud.example.com"_s));
-        account->setDavUser(u"alice"_s);
-        const auto credentials = new OCC::DummyCredentials;
-        credentials->_user = account->davUser();
-        account->setCredentials(credentials);
         const auto accountManager = OCC::AccountManager::instance();
-        const auto accountState = accountManager->addAccount(account);
+        const auto accountState = accountManager->addAccount(offlineAccount());
         const auto removeAccount = qScopeGuard([accountManager, accountState] {
             accountManager->removeAccountState(accountState);
         });

@@ -238,6 +238,12 @@ private Q_SLOTS:
     void downloadFinished();
     /// Called when it's time to update the db metadata
     void updateMetadata(bool isConflict);
+    /**
+     * When the downloaded version is less than half the size of the local file it replaces,
+     * moves the local file to the Recycle Bin or backup folder first. Returns false (and
+     * finishes the job) if that failed, so the local file is not replaced.
+     */
+    bool keepPreviousVersionIfMuchLarger(const QString &filename);
 
     void abort(OCC::PropagatorJob::AbortType abortType) override;
     void slotDownloadProgress(qint64, qint64);

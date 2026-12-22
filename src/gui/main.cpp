@@ -23,6 +23,11 @@
 #include "updater/updater.h"
 #endif
 
+#ifdef NC_MODERN_UI
+#include "modern/diagnostics/diagnostics.h"
+#include "modern/theme/dialogstyle.h"
+#endif
+
 #include <QTimer>
 #include <QMessageBox>
 #include <QDebug>
@@ -58,6 +63,10 @@ static int runApplication(int argc, char **argv)
 #ifdef Q_OS_WIN
     SetDllDirectory(L"");
     qputenv("QML_IMPORT_PATH", (QDir::currentPath() + QStringLiteral("/qml")).toLatin1());
+#endif
+
+#ifdef NC_MODERN_UI
+    OCC::Modern::Diagnostics::installEarly();
 #endif
 
     Q_INIT_RESOURCE(resources);
@@ -107,6 +116,10 @@ static int runApplication(int argc, char **argv)
     if (!widgetsStyle.isEmpty()) {
         QApplication::setStyle(QStyleFactory::create(widgetsStyle));
     }
+
+#ifdef NC_MODERN_UI
+    OCC::Modern::DialogStyle::install(&app);
+#endif
 
 #ifndef Q_OS_WIN
     signal(SIGPIPE, SIG_IGN);
@@ -207,6 +220,10 @@ static int runApplication(int argc, char **argv)
             }
         }
     }
+
+#ifdef NC_MODERN_UI
+    OCC::Modern::Diagnostics::onApplicationStarted();
+#endif
 
     return app.exec();
 }

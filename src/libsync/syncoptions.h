@@ -34,9 +34,6 @@ public:
     /** If a confirmation should be asked for external storages */
     bool _confirmExternalStorage = false;
 
-    /** If remotely deleted files are needed to move to trash */
-    bool _moveFilesToTrash = false;
-
     /** Create a virtual file for new files instead of downloading. May not be null */
     QSharedPointer<Vfs> _vfs;
 

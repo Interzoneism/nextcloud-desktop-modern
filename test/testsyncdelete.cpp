@@ -66,7 +66,8 @@ private Q_SLOTS:
 
         // A/a1 must be gone because the directory was removed on the server, but hello.txt must be there
         QVERIFY(!fakeFolder.currentRemoteState().find("A/a1"));
-        QVERIFY(!fakeFolder.currentRemoteState().find("A/hello.txt"));
+        // A new local file is never removed: the folder is created again and the file uploaded.
+        QVERIFY(fakeFolder.currentRemoteState().find("A/hello.txt"));
 
         // Symmetry
         QVERIFY(!fakeFolder.currentRemoteState().find("B/b1"));
@@ -120,9 +121,7 @@ private Q_SLOTS:
             QVERIFY(record.isValid());
         }
 
-        auto syncOptions = fakeFolder.syncEngine().syncOptions();
-        syncOptions._moveFilesToTrash = true;
-        fakeFolder.syncEngine().setSyncOptions(syncOptions);
+        LocalDeletion::setRecycleBinEnabled(true);
 
         auto dataHome = QTemporaryDir{};
         QVERIFY(dataHome.isValid());
@@ -160,6 +159,8 @@ private Q_SLOTS:
 
         const auto trashedPath = dataHome.filePath(u"Trash/files/"_s + QFileInfo{relativePath}.fileName());
         QCOMPARE(QFileInfo::exists(trashedPath), trashAvailable);
+        // Without a trash, the item is kept in the backup folder instead of being deleted.
+        QCOMPARE(QFileInfo::exists(fakeFolder.backupPathOf(relativePath)), !trashAvailable);
     }
 #endif
 };

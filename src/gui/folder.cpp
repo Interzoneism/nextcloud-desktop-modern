@@ -682,7 +682,7 @@ void Folder::slotWatchedPathChanged(const QStringView &path, const ChangeReason 
     if (_vfs) {
         if (pathIsIgnored(path.toString())) {
             const auto pinState = _vfs->pinState(relativePath.toString());
-            if ((!pinState || *pinState != PinState::Excluded) && FileSystem::fileExists(relativePath.toString())) {
+            if ((!pinState || *pinState != PinState::Excluded) && FileSystem::fileExists(path.toString())) {
                 if (!_vfs->setPinState(relativePath.toString(), PinState::Excluded)) {
                     qCWarning(lcFolder) << "Could not set pin state of" << relativePath << "to excluded";
                 }
@@ -1008,16 +1008,18 @@ void Folder::saveToSettings() const
 
 void Folder::removeFromSettings() const
 {
-    auto settings = _accountState->settings();
-    settings->beginGroup(QLatin1String("Folders"));
-    settings->remove(FolderMan::escapeAlias(_definition.alias));
-    settings->endGroup();
-    settings->beginGroup(QLatin1String("Multifolders"));
-    settings->remove(FolderMan::escapeAlias(_definition.alias));
-    settings->endGroup();
-    settings->beginGroup(QLatin1String("FoldersWithPlaceholders"));
-    settings->remove(FolderMan::escapeAlias(_definition.alias));
-    settings->endGroup();
+    removeFromSettings(_accountState.data(), alias());
+}
+
+void Folder::removeFromSettings(AccountState *accountState, const QString &alias)
+{
+    auto settings = accountState->settings();
+    const auto key = FolderMan::escapeAlias(alias);
+    for (const auto group : {"Folders", "Multifolders", "FoldersWithPlaceholders"}) {
+        settings->beginGroup(QLatin1StringView(group));
+        settings->remove(key);
+        settings->endGroup();
+    }
 }
 
 bool Folder::pathIsIgnored(const QString &path) const
@@ -1280,7 +1282,6 @@ SyncOptions Folder::initializeSyncOptions() const
     auto newFolderLimit = cfgFile.newBigFolderSizeLimit();
     opt._newBigFolderSizeLimit = newFolderLimit.first ? newFolderLimit.second * 1000LL * 1000LL : -1; // convert from MB to B
     opt._confirmExternalStorage = cfgFile.confirmExternalStorage();
-    opt._moveFilesToTrash = cfgFile.moveToTrash();
     opt._vfs = _vfs;
 
     const auto capsMaxConcurrentChunkUploads = account->capabilities().maxConcurrentChunkUploads();
