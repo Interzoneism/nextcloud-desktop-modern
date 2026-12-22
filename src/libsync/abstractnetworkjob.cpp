@@ -485,7 +485,8 @@ QString errorMessage(const QString &baseError, const QByteArray &body)
 QString networkReplyErrorString(const QNetworkReply &reply)
 {
     const auto httpStatus = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    if (HttpLogger::isMetadataOnly(reply.request())) {
+    const auto metadataOnly = HttpLogger::isMetadataOnly(reply.request());
+    if (metadataOnly) {
         qCWarning(lcNetworkJob) << "Network request error for" << HttpLogger::requestLogContext(reply) << "HTTP status" << httpStatus;
     } else {
         const auto httpReason = reply.attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
@@ -586,13 +587,14 @@ QString networkReplyErrorString(const QNetworkReply &reply)
                                       .arg(httpStatus);
             break;
         default:
-            if (reply.error() == QNetworkReply::NoError) {
-                // The request itself worked, but its answer could not be used.
+            if (reply.error() == QNetworkReply::NoError || metadataOnly) {
+                // The request itself worked but its answer could not be used, or its details may contain secrets.
                 userFriendlyMessage = QObject::tr("An unexpected error occurred. Please try syncing again or contact your server administrator if the issue continues.");
             } else if (httpStatus == 0) {
                 // No HTTP answer at all: say what the network layer reported instead of hiding it.
-                userFriendlyMessage = QObject::tr("The connection to the server failed: %1. Please check your connection and try syncing again.").arg(base);
+                userFriendlyMessage = QObject::tr("The connection to the server failed: %1. Please check your connection and try syncing again.").arg(reply.errorString());
             } else {
+                const auto httpReason = reply.attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
                 const auto status = httpReason.isEmpty() ? QString::number(httpStatus) : QStringLiteral("%1 %2").arg(httpStatus).arg(httpReason);
                 userFriendlyMessage = QObject::tr("The server answered with an unexpected status (HTTP %1). "
                                                   "Please try syncing again, or contact your server administrator if it keeps happening.")
