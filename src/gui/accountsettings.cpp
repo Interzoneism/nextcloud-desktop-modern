@@ -11,34 +11,34 @@
 #include "qmessagebox.h"
 #include "ui_accountsettings.h"
 
-#include "theme.h"
+#include "account.h"
+#include "accountmanager.h"
+#include "accountstate.h"
+#include "application.h"
+#include "common/utility.h"
+#include "configfile.h"
+#include "creds/abstractcredentials.h"
+#include "creds/httpcredentialsgui.h"
+#include "encryptfolderjob.h"
+#include "filesystem.h"
 #include "foldercreationdialog.h"
 #include "folderman.h"
-#include "folderwizard.h"
-#include "folderstatusmodel.h"
 #include "folderstatusdelegate.h"
+#include "folderstatusmodel.h"
+#include "folderwizard.h"
+#include "guiutility.h"
+#include "ignorelisteditor.h"
+#include "networksettings.h"
+#include "owncloudsetupwizard.h"
+#include "syncresult.h"
+#include "theme.h"
+#include "tooltipupdater.h"
+#include "tray/usermodel.h"
+#include "ui_mnemonicdialog.h"
+#include "userinfo.h"
 #ifdef NC_MODERN_UI
 #include "modern/theme/modernfolderstatusdelegate.h"
 #endif
-#include "common/utility.h"
-#include "guiutility.h"
-#include "application.h"
-#include "configfile.h"
-#include "account.h"
-#include "accountstate.h"
-#include "userinfo.h"
-#include "accountmanager.h"
-#include "owncloudsetupwizard.h"
-#include "creds/abstractcredentials.h"
-#include "creds/httpcredentialsgui.h"
-#include "tooltipupdater.h"
-#include "filesystem.h"
-#include "encryptfolderjob.h"
-#include "syncresult.h"
-#include "ignorelisttablewidget.h"
-#include "networksettings.h"
-#include "tray/usermodel.h"
-#include "ui_mnemonicdialog.h"
 
 #include <cmath>
 
@@ -53,6 +53,7 @@
 #include <QIcon>
 #include <QJsonDocument>
 #include <QKeySequence>
+#include <QLabel>
 #include <QListWidgetItem>
 #include <QMessageBox>
 #include <QPushButton>
@@ -640,27 +641,7 @@ void AccountSettings::openIgnoredFilesDialog(const QString & absFolderPath)
 {
     Q_ASSERT(QFileInfo(absFolderPath).isAbsolute());
 
-    const QString ignoreFile{absFolderPath + ".sync-exclude.lst"};
-    const auto layout = new QVBoxLayout();
-    const auto ignoreListWidget = new IgnoreListTableWidget(this);
-    ignoreListWidget->readIgnoreFile(ignoreFile);
-    layout->addWidget(ignoreListWidget);
-
-    const auto buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    layout->addWidget(buttonBox);
-
-    const auto dialog = new QDialog();
-    dialog->setLayout(layout);
-
-    connect(buttonBox, &QDialogButtonBox::clicked, [=](QAbstractButton * button) {
-        if (buttonBox->buttonRole(button) == QDialogButtonBox::AcceptRole) {
-            ignoreListWidget->slotWriteIgnoreFile(ignoreFile);
-        }
-        dialog->close();
-    });
-    connect(buttonBox, &QDialogButtonBox::rejected, dialog, &QDialog::close);
-
-    dialog->open();
+    IgnoreListEditor::openEditor(this, absFolderPath);
 }
 
 void AccountSettings::slotSubfolderContextMenuRequested(const QModelIndex& index, const QPoint& pos)
@@ -2053,9 +2034,8 @@ void AccountSettings::updateSyncFoldersPanelVisibility()
     // actually has a domain, i.e. File Provider mode is on and it is not stuck in the
     // classic-folder conflict state above. Disable the button while any File Provider
     // operation is running.
-    const auto userIdAtHost = _accountState->account()->userIdAtHostWithPort();
     const auto fpController = Mac::FileProviderSettingsController::instance();
-    const auto domainReady = fpModeOn && fpController->vfsEnabledForAccount(userIdAtHost);
+    const auto domainReady = fpModeOn && !_accountState->account()->fileProviderDomainIdentifier().isEmpty();
     _ui->fileProviderMaintenancePanel->setVisible(domainReady);
     _ui->fileProviderResetButton->setEnabled(domainReady && !fpController->isOperationInProgress());
 
@@ -2100,8 +2080,7 @@ void AccountSettings::slotResetFileProviderDomain()
     messageBox->setDefaultButton(cancelButton);
     connect(messageBox, &QMessageBox::finished, this, [this, messageBox, resetButton] {
         if (messageBox->clickedButton() == resetButton) {
-            Mac::FileProviderSettingsController::instance()->resetVfsForAccount(
-                _accountState->account()->userIdAtHostWithPort());
+            Mac::FileProviderSettingsController::instance()->resetVfsForAccount(_accountState->account()->fileProviderDomainIdentifier());
         }
     });
     messageBox->open();
