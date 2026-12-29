@@ -183,7 +183,7 @@ void TransferListModel::describeWaiting(const Transfer &transfer, const qint64 n
         //: %1 is the number of the current check, %2 the highest number of checks, e.g. "check 4 of 20"
         const auto check = tr("check %1 of %2").arg(upload.serverCheck).arg(UploadProgress::maxServerChecks);
         row.detail = row.detail.isEmpty() ? check : QStringList{row.detail, check}.join(detailSeparator);
-        //: %1 is an HTTP status code, %2 a number of seconds, e.g. "... (error 524) ... every 15 seconds ..."
+        //: %1 is an HTTP status code, %2 a number of seconds, e.g. "(error 524)" and "every 15 seconds"
         row.note = tr("The connection timed out (error %1), but the server usually keeps working. The app looks for the file every %2 seconds. "
                       "Keep it running and don't pause sync.")
                        .arg(upload.proxyStatusCode)
