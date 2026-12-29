@@ -122,6 +122,7 @@ set(libsync_SRCS
     syncengine.cpp
     syncfileitem.h
     syncfileitem.cpp
+    uploadprogress.h
     syncfilestatustracker.h
     syncfilestatustracker.cpp
     localdiscoverytracker.h

@@ -182,6 +182,83 @@ private Q_SLOTS:
         QCOMPARE(uploadFolderDeletes, 0);
     }
 
+    void testUploadProgressNamesEachStep_data()
+    {
+        QTest::addColumn<int>("size");
+        QTest::addColumn<int>("moveStatusCode");
+        QTest::addColumn<QList<UploadProgress::Stage>>("expectedStages");
+        QTest::addColumn<int>("expectedPieceCount");
+
+        using Stage = UploadProgress::Stage;
+        QTest::newRow("in pieces") << 5 * 1000 * 1000 << 201 << QList{Stage::Preparing, Stage::Transferring, Stage::SendingPieces, Stage::ServerJoining} << 5;
+        QTest::newRow("in pieces, proxy timeout") << 5 * 1000
+                * 1000 << 524 << QList{Stage::Preparing, Stage::Transferring, Stage::SendingPieces, Stage::ServerJoining, Stage::CheckingServer}
+                                                  << 5;
+        QTest::newRow("in one request") << 100 << 201 << QList{Stage::Preparing, Stage::Transferring} << 0;
+    }
+
+    void testUploadProgressNamesEachStep()
+    {
+        QFETCH(int, size);
+        QFETCH(int, moveStatusCode);
+        QFETCH(QList<UploadProgress::Stage>, expectedStages);
+        QFETCH(int, expectedPieceCount);
+
+        FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
+        fakeFolder.syncEngine().account()->setCapabilities({{"dav", QVariantMap{{"chunking", "1.0"}}}});
+        setChunkSize(fakeFolder.syncEngine(), 1 * 1000 * 1000);
+        // Keep the piece size fixed, so that the number of pieces is known from the start.
+        auto options = fakeFolder.syncEngine().syncOptions();
+        options._targetChunkUploadDuration = std::chrono::milliseconds(0);
+        fakeFolder.syncEngine().setSyncOptions(options);
+        fakeFolder.setServerOverride([&](QNetworkAccessManager::Operation op, const QNetworkRequest &request, QIODevice *) -> QNetworkReply * {
+            if (moveStatusCode != 201 && request.attribute(QNetworkRequest::CustomVerbAttribute).toString() == QLatin1String("MOVE")) {
+                FakeChunkMoveReply::perform(fakeFolder.uploadState(), fakeFolder.remoteModifier(), request);
+                return new FakeErrorReply(op, request, this, moveStatusCode);
+            }
+            return nullptr;
+        });
+
+        QList<UploadProgress::Stage> stages;
+        QList<int> pieces;
+        UploadProgress lastProgress;
+        qint64 lastCompleted = 0;
+        connect(&fakeFolder.syncEngine(), &SyncEngine::transmissionProgress, this, [&](const ProgressInfo &progress) {
+            const auto current = progress._currentItems.constFind(QStringLiteral("A/a0"));
+            if (current == progress._currentItems.constEnd()) {
+                return;
+            }
+            lastProgress = current->_item._uploadProgress;
+            lastCompleted = current->_progress.completed();
+            if (stages.isEmpty() || stages.constLast() != lastProgress.stage) {
+                stages.append(lastProgress.stage);
+            }
+            if (lastProgress.stage == UploadProgress::Stage::SendingPieces && (pieces.isEmpty() || pieces.constLast() != lastProgress.currentPiece)) {
+                pieces.append(lastProgress.currentPiece);
+                QCOMPARE(lastProgress.pieceCount, expectedPieceCount);
+            }
+        });
+
+        const auto start = QDateTime::currentMSecsSinceEpoch();
+        fakeFolder.localModifier().insert("A/a0", size);
+        QVERIFY(fakeFolder.syncOnce());
+
+        // Items start in the Transferring stage before the upload job takes over.
+        if (stages.constFirst() == UploadProgress::Stage::Transferring) {
+            stages.removeFirst();
+        }
+        QCOMPARE(stages, expectedStages);
+        QCOMPARE(pieces.size(), expectedPieceCount);
+        QCOMPARE(lastProgress.pieceCount, expectedPieceCount);
+        QCOMPARE(lastProgress.currentPiece, expectedPieceCount);
+        QCOMPARE(lastProgress.proxyStatusCode, moveStatusCode == 201 ? 0 : moveStatusCode);
+        QCOMPARE(lastProgress.serverCheck, moveStatusCode == 201 ? 0 : 1);
+        if (expectedPieceCount > 0) {
+            QCOMPARE(lastCompleted, size);
+            QVERIFY(lastProgress.waitingSinceMsecs >= start);
+        }
+    }
+
     void testDestinationHeaderPercentEncoding()
     {
         FakeFolder fakeFolder{FileInfo::A12_B12_C12_S12()};
