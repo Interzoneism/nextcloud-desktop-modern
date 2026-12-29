@@ -72,12 +72,23 @@ Window {
                 syncStatus: root.controller.syncStatus
                 user: root.user
                 syncState: root.controller.syncState
+                waitingForServer: root.controller.transfers.waitingForServer
                 canPauseSync: root.controller.canPauseSync
                 canResumeSync: root.controller.canResumeSync
                 visible: root.user !== null
                 onReconnectRequested: root.controller.reconnect()
                 onPauseRequested: root.controller.setSyncPaused(true)
                 onResumeRequested: root.controller.setSyncPaused(false)
+            }
+
+            TransferList {
+                objectName: "modernPopupTransferList"
+                Layout.fillWidth: true
+                Layout.leftMargin: ModernStyle.space3
+                Layout.rightMargin: ModernStyle.space3
+                Layout.bottomMargin: ModernStyle.space2
+                transfers: root.controller.transfers
+                visible: root.controller.transfers.count > 0
             }
 
             AccountAlertBanner {

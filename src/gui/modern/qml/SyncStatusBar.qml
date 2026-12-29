@@ -4,7 +4,6 @@
  */
 
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 import "."
@@ -18,6 +17,8 @@ Rectangle {
     property var user: null
     // TrayPopupController.syncState value
     property string syncState: "ok"
+    // All data is sent and the server still has work to do
+    property bool waitingForServer: false
     property bool canPauseSync: false
     property bool canResumeSync: false
 
@@ -63,14 +64,14 @@ Rectangle {
                 ModernLabel {
                     objectName: "modernPopupSyncStatus"
                     Layout.fillWidth: true
-                    text: root.syncStatus ? root.syncStatus.syncStatusString : ""
+                    text: root.waitingForServer ? qsTr("Waiting for your server") : root.syncStatus ? root.syncStatus.syncStatusString : ""
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
 
                 ModernLabel {
                     Layout.fillWidth: true
-                    text: root.syncStatus ? root.syncStatus.syncStatusDetailString : ""
+                    text: root.waitingForServer ? qsTr("Everything is uploaded") : root.syncStatus ? root.syncStatus.syncStatusDetailString : ""
                     color: ModernStyle.textSecondary
                     font.pixelSize: ModernStyle.captionSize
                     elide: Text.ElideRight
@@ -103,34 +104,11 @@ Rectangle {
             }
         }
 
-        ProgressBar {
+        ModernProgressBar {
             Layout.fillWidth: true
-            Layout.preferredHeight: ModernStyle.progressBarHeight
             visible: root.syncStatus ? root.syncStatus.syncing : false
-            from: 0
-            to: 1
             value: root.syncStatus ? root.syncStatus.syncProgress : 0
-
-            background: Rectangle {
-                radius: height / 2
-                color: ModernStyle.border
-            }
-
-            contentItem: Item {
-                Rectangle {
-                    width: parent.width * (root.syncStatus ? root.syncStatus.syncProgress : 0)
-                    height: parent.height
-                    radius: height / 2
-                    color: ModernStyle.accent
-
-                    Behavior on width {
-                        NumberAnimation {
-                            duration: 200
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-                }
-            }
+            busy: root.waitingForServer
         }
     }
 }

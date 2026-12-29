@@ -17,6 +17,7 @@
         <file alias="src/gui/modern/qml/ModernButton.qml">qml/ModernButton.qml</file>
         <file alias="src/gui/modern/qml/ModernIcon.qml">qml/ModernIcon.qml</file>
         <file alias="src/gui/modern/qml/ModernLabel.qml">qml/ModernLabel.qml</file>
+        <file alias="src/gui/modern/qml/ModernProgressBar.qml">qml/ModernProgressBar.qml</file>
         <file alias="src/gui/modern/qml/ModernStyle.qml">qml/ModernStyle.qml</file>
         <file alias="src/gui/modern/qml/PopupHeader.qml">qml/PopupHeader.qml</file>
         <file alias="src/gui/modern/qml/PopupIconButton.qml">qml/PopupIconButton.qml</file>
@@ -26,6 +27,8 @@
         <file alias="src/gui/modern/qml/ServerLogo.qml">qml/ServerLogo.qml</file>
         <file alias="src/gui/modern/qml/StatusDot.qml">qml/StatusDot.qml</file>
         <file alias="src/gui/modern/qml/SyncStatusBar.qml">qml/SyncStatusBar.qml</file>
+        <file alias="src/gui/modern/qml/TransferList.qml">qml/TransferList.qml</file>
+        <file alias="src/gui/modern/qml/TransferRow.qml">qml/TransferRow.qml</file>
         <file alias="src/gui/modern/qml/TrayPopup.qml">qml/TrayPopup.qml</file>
     </qresource>
     <qresource prefix="/modern">
