@@ -5,6 +5,7 @@ nextcloud_add_test(ModernStructuredLogSink)
 nextcloud_add_test(ModernCrashReport)
 nextcloud_add_test(ModernTrayPopupGeometry)
 nextcloud_add_test(ModernTrayPopup)
+nextcloud_add_test(ModernTransferListModel)
 nextcloud_add_test(ModernIconProvider)
 nextcloud_add_test(ModernSettingsStyle)
 

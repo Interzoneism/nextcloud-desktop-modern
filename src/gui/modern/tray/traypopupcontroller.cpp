@@ -16,10 +16,12 @@
 #include "modern/theme/moderniconprovider.h"
 #include "modern/tray/traypopupgeometry.h"
 #include "openfilemanager.h"
+#include "syncengine.h"
 #include "systray.h"
 #include "theme.h"
 #include "tray/usermodel.h"
 
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -47,6 +49,7 @@ Q_LOGGING_CATEGORY(lcModernTrayPopup, "nextcloud.modern.tray", QtInfoMsg)
 namespace
 {
 constexpr auto popupMargin = 8;
+constexpr auto transferRefreshInterval = std::chrono::seconds{1};
 
 // A click on the tray icon first deactivates the open popup and then asks to show it again.
 // Requests within this interval after a focus-loss hide are treated as that same click.
@@ -64,6 +67,7 @@ TrayPopupController *TrayPopupController::instance()
 TrayPopupController::TrayPopupController(QObject *parent)
     : QObject(parent)
     , _syncStatus(new SyncStatusSummary(this))
+    , _transfers(new TransferListModel(this))
 {
     connect(UserModel::instance(), &UserModel::currentUserChanged, this, &TrayPopupController::onCurrentUserChanged);
     connect(FolderMan::instance(), &FolderMan::folderSyncStateChange, this, &TrayPopupController::refreshSyncControl);
@@ -72,6 +76,8 @@ TrayPopupController::TrayPopupController(QObject *parent)
     connect(this, &TrayPopupController::currentUserChanged, this, &TrayPopupController::brandingChanged);
     connect(_syncStatus, &SyncStatusSummary::syncIconChanged, this, &TrayPopupController::refreshSyncState);
     connect(_syncStatus, &SyncStatusSummary::syncingChanged, this, &TrayPopupController::refreshSyncState);
+    _transferTimer.setInterval(transferRefreshInterval);
+    connect(&_transferTimer, &QTimer::timeout, this, &TrayPopupController::refreshTransfers);
     onCurrentUserChanged();
     refreshSyncControl();
     refreshSyncState();
@@ -92,6 +98,11 @@ User *TrayPopupController::currentUser() const
 SyncStatusSummary *TrayPopupController::syncStatus() const
 {
     return _syncStatus;
+}
+
+TransferListModel *TrayPopupController::transfers() const
+{
+    return _transfers;
 }
 
 bool TrayPopupController::canPauseSync() const
@@ -178,6 +189,9 @@ bool TrayPopupController::show(const QRect &iconGeometry)
     }
 
     refreshSyncControl();
+    _transfers->clear();
+    refreshTransfers();
+    _transferTimer.start();
     Q_EMIT aboutToShow();
 
     auto screen = iconGeometry.isValid() ? QGuiApplication::screenAt(iconGeometry.center()) : nullptr;
@@ -207,6 +221,18 @@ void TrayPopupController::refreshActivities()
 
     UserModel::instance()->fetchCurrentActivityModel();
     UserModel::instance()->fetchActivityPreview(currentUserId());
+}
+
+void TrayPopupController::refreshTransfers()
+{
+    auto transfers = QList<TransferListModel::Transfer>{};
+    const auto accountState = _currentUser ? _currentUser->accountState() : AccountStatePtr{};
+    for (const auto folder : FolderMan::instance()->map()) {
+        if (accountState && folder->accountState() == accountState.data() && folder->isSyncRunning()) {
+            transfers.append(TransferListModel::transfersOf(folder->alias(), *folder->syncEngine().progressInfo()));
+        }
+    }
+    _transfers->update(transfers, QDateTime::currentMSecsSinceEpoch());
 }
 
 QUrl TrayPopupController::serverLogo() const
@@ -362,6 +388,9 @@ bool TrayPopupController::ensureWindow()
 
     connect(_window, &QWindow::activeChanged, this, &TrayPopupController::onWindowActiveChanged);
     connect(_window, &QWindow::visibleChanged, this, [this] {
+        if (_window && !_window->isVisible()) {
+            _transferTimer.stop();
+        }
         if (_window && !_window->isVisible() && Systray::instance()->isOpen()) {
             Systray::instance()->setIsOpen(false);
         }
@@ -389,8 +418,10 @@ void TrayPopupController::onCurrentUserChanged()
     _currentUser = user;
     _syncStatus->loadForAccount(user ? user->accountState() : AccountStatePtr{});
     Q_EMIT currentUserChanged();
+    _transfers->clear();
     if (isVisible()) {
         refreshActivities();
+        refreshTransfers();
     }
 }
 

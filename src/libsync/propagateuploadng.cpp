@@ -338,7 +338,20 @@ void PropagateUploadFileNG::finishUpload()
     propagator()->_activeJobList.append(this);
     adjustLastJobTimeout(job, fileSize);
     job->start();
+    reportWaitingForServer(UploadProgress::Stage::ServerJoining);
     return;
+}
+
+void PropagateUploadFileNG::reportWaitingForServer(const UploadProgress::Stage stage)
+{
+    auto &progress = _item->_uploadProgress;
+    if (progress.waitingSinceMsecs == 0) {
+        progress.waitingSinceMsecs = QDateTime::currentMSecsSinceEpoch();
+    }
+    progress.stage = stage;
+    progress.currentPiece = _currentChunk - 1;
+    progress.pieceCount = progress.currentPiece;
+    propagator()->reportProgress(*_item, _item->_size);
 }
 
 void PropagateUploadFileNG::startNextChunk()
@@ -397,6 +410,15 @@ void PropagateUploadFileNG::startNextChunk()
     connect(job, &QObject::destroyed, this, &PropagateUploadFileCommon::slotJobDestroyed);
     job->start();
     propagator()->_activeJobList.append(this);
+
+    const auto remainingAfterThisChunk = fileSize - _sent;
+    const auto chunkSize = qMax(propagator()->_chunkSize, qint64{1});
+    _item->_uploadProgress = {
+        .stage = UploadProgress::Stage::SendingPieces,
+        .currentPiece = _currentChunk,
+        .pieceCount = _currentChunk + static_cast<int>((remainingAfterThisChunk + chunkSize - 1) / chunkSize),
+    };
+    propagator()->reportProgress(*_item, _sent - _currentChunkSize);
     _currentChunk++;
 }
 
@@ -513,6 +535,7 @@ void PropagateUploadFileNG::slotMoveJobFinished()
                                            << "; checking whether the server finished assembling the file";
             _moveTimeoutError = job->errorString();
             _assembledFileChecks = 0;
+            _item->_uploadProgress.proxyStatusCode = _item->_httpErrorCode;
             // The server may still be reading the chunks. Forget this upload so that no later
             // sync deletes its chunk folder (or resumes into it) while the assembly runs: that
             // once truncated a 4.5 GB file to its first chunk. The server cleans up the folder.
@@ -583,6 +606,8 @@ void PropagateUploadFileNG::checkAssembledFileOnServer()
     }
 
     ++_assembledFileChecks;
+    _item->_uploadProgress.serverCheck = _assembledFileChecks;
+    reportWaitingForServer(UploadProgress::Stage::CheckingServer);
     const auto remotePath = propagator()->fullRemotePath(_fileToUpload._file);
     qCInfo(lcPropagateUploadNG) << "Checking the server for the assembled file" << remotePath << "attempt" << _assembledFileChecks;
 
@@ -667,11 +692,11 @@ void PropagateUploadFileNG::retryAssembledFileCheckOrFail()
 {
     // The server assembles roughly as fast as it can copy the file, so a few minutes covers
     // files of many gigabytes. If it still is not there, the next sync will look again.
-    constexpr auto maxChecks = 20;
-    constexpr auto checkIntervalMs = 15000;
+    constexpr auto maxChecks = UploadProgress::maxServerChecks;
+    constexpr auto checkInterval = UploadProgress::serverCheckInterval;
 
     if (_assembledFileChecks < maxChecks && !propagator()->_abortRequested) {
-        QTimer::singleShot(checkIntervalMs, this, &PropagateUploadFileNG::checkAssembledFileOnServer);
+        QTimer::singleShot(checkInterval, this, &PropagateUploadFileNG::checkAssembledFileOnServer);
         return;
     }
 
@@ -680,7 +705,7 @@ void PropagateUploadFileNG::retryAssembledFileCheckOrFail()
     abortWithError(SyncFileItem::NormalError,
                    tr("%1 The file had not appeared on the server after %2 minutes of checking; the next sync will check again.")
                        .arg(_moveTimeoutError)
-                       .arg(maxChecks * checkIntervalMs / 60000));
+                       .arg(std::chrono::duration_cast<std::chrono::minutes>(maxChecks * checkInterval).count()));
 }
 
 void PropagateUploadFileNG::slotUploadProgress(qint64 sent, qint64 total)

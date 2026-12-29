@@ -407,6 +407,8 @@ private:
     void startNewUpload();
     void startNextChunk();
     void finishUpload();
+    /// Tells the user interface that all pieces are sent and the upload is in @p stage.
+    void reportWaitingForServer(UploadProgress::Stage stage);
 
     /**
      * The final MOVE (chunk assembly) of a large file can take longer than a reverse proxy

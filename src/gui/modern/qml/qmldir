@@ -11,6 +11,7 @@ ItemContextMenu 1.0 ItemContextMenu.qml
 ModernButton 1.0 ModernButton.qml
 ModernIcon 1.0 ModernIcon.qml
 ModernLabel 1.0 ModernLabel.qml
+ModernProgressBar 1.0 ModernProgressBar.qml
 PopupHeader 1.0 PopupHeader.qml
 PopupIconButton 1.0 PopupIconButton.qml
 PopupMenu 1.0 PopupMenu.qml
@@ -19,4 +20,6 @@ PopupTabButton 1.0 PopupTabButton.qml
 ServerLogo 1.0 ServerLogo.qml
 StatusDot 1.0 StatusDot.qml
 SyncStatusBar 1.0 SyncStatusBar.qml
+TransferList 1.0 TransferList.qml
+TransferRow 1.0 TransferRow.qml
 TrayPopup 1.0 TrayPopup.qml

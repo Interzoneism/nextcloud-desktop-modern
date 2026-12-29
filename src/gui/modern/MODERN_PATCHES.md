@@ -23,6 +23,13 @@ Each hook is guarded by `NC_MODERN_UI` where it is C++ code.
 | `src/gui/advancedsettings.cpp` | `updateMoveFilesToTrashVfsWarningVisibility()` hides the "move to trash" row | Sync always uses the Recycle Bin, so the switch has no effect |
 | `test/testsettingsdialog.cpp` | `moveFilesToTrashVfsWarningVisibility()` checks the row is hidden | Follows the hidden switch |
 
+## Upload status (not guarded by `NC_MODERN_UI`)
+
+| File | Change | Why |
+|------|--------|-----|
+| `src/libsync/uploadprogress.h` (new), `src/libsync/syncfileitem.h` | `SyncFileItem::_uploadProgress` holds the current step of an upload | The popup tells which step a file is in |
+| `src/libsync/propagateupload.{h,cpp}`, `propagateuploadng.cpp` | Set the step and report progress when it changes | Waiting for the server is visible although no bytes move |
+
 ## Sync safety (not guarded by `NC_MODERN_UI`)
 
 The sync engine never deletes local data permanently and never removes a file it did not sync. These changes live in `src/libsync` and are unconditional.

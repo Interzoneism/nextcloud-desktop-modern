@@ -6,6 +6,7 @@
 #pragma once
 
 #include "accountfwd.h"
+#include "modern/tray/transferlistmodel.h"
 
 #include <QColor>
 #include <QElapsedTimer>
@@ -13,6 +14,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QRect>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -40,6 +42,7 @@ class TrayPopupController : public QObject
     Q_OBJECT
     Q_PROPERTY(OCC::User *currentUser READ currentUser NOTIFY currentUserChanged)
     Q_PROPERTY(OCC::SyncStatusSummary *syncStatus READ syncStatus CONSTANT)
+    Q_PROPERTY(OCC::Modern::TransferListModel *transfers READ transfers CONSTANT)
     Q_PROPERTY(bool canPauseSync READ canPauseSync NOTIFY syncControlChanged)
     Q_PROPERTY(bool canResumeSync READ canResumeSync NOTIFY syncControlChanged)
     Q_PROPERTY(QString appName READ appName CONSTANT)
@@ -53,6 +56,8 @@ public:
 
     [[nodiscard]] OCC::User *currentUser() const;
     [[nodiscard]] OCC::SyncStatusSummary *syncStatus() const;
+    /// The current account's running uploads and downloads, kept up to date while the popup is visible.
+    [[nodiscard]] OCC::Modern::TransferListModel *transfers() const;
     [[nodiscard]] bool canPauseSync() const;
     [[nodiscard]] bool canResumeSync() const;
     [[nodiscard]] QString appName() const;
@@ -119,12 +124,15 @@ private:
     void refreshSyncControl();
     void refreshSyncState();
     void refreshActivities();
+    void refreshTransfers();
     [[nodiscard]] QModelIndex activityModelIndex(int activityIndex) const;
     [[nodiscard]] OCC::AccountPtr currentAccount() const;
     [[nodiscard]] int currentUserId() const;
 
     QPointer<QQuickWindow> _window;
     OCC::SyncStatusSummary *_syncStatus = nullptr;
+    TransferListModel *_transfers = nullptr;
+    QTimer _transferTimer;
     QPointer<OCC::User> _currentUser;
     QElapsedTimer _hiddenByFocusLoss;
     bool _hidingExplicitly = false;

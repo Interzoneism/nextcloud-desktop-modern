@@ -346,6 +346,9 @@ void PropagateUploadFileCommon::slotComputeContentChecksum()
         }
     }
 
+    _item->_uploadProgress = {.stage = UploadProgress::Stage::Preparing};
+    propagator()->reportProgress(*_item, 0);
+
     const QByteArray checksumType = propagator()->account()->capabilities().preferredUploadChecksumType();
 
     // Maybe the discovery already computed the checksum?
@@ -470,6 +473,7 @@ void PropagateUploadFileCommon::slotStartUpload(const QByteArray &transmissionCh
         return slotOnErrorStartFolderUnlock(SyncFileItem::SoftError, tr("Local file changed during sync."));
     }
 
+    _item->_uploadProgress = {};
     doStartUpload();
 }
 

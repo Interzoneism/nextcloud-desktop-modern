@@ -15,8 +15,9 @@
 
 #include <csync.h>
 
-#include "owncloudlib.h"
 #include "common/syncitemenums.h"
+#include "owncloudlib.h"
+#include "uploadprogress.h"
 
 namespace OCC {
 
@@ -351,6 +352,9 @@ public:
         static constexpr char usedBytesC[] = "quota-used-bytes";
     };
     FolderQuota _folderQuota;
+
+    /// Current step of an upload, for display only.
+    UploadProgress _uploadProgress;
 
     [[nodiscard]] QString localName() const
     {
