@@ -274,6 +274,21 @@ public:
      */
     [[nodiscard]] virtual bool setPinState(const QString &folderPath, PinState state) = 0;
 
+    /** Turns a folder whose content is only listed on demand into a regular folder.
+     *
+     * The caller must make sure that the next discovery lists the folder on the server,
+     * because the vfs plugin will no longer request its content.
+     *
+     * folderPath is relative to the sync folder.
+     *
+     * Returns false on failure and for plugins without on-demand folders.
+     */
+    [[nodiscard]] virtual bool disableOnDemandPopulation(const QString &folderPath)
+    {
+        Q_UNUSED(folderPath)
+        return false;
+    }
+
     /** Returns the pin state of an item at a path.
      *
      * Usually backed by the db's effectivePinState() function but some vfs

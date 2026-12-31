@@ -2121,6 +2121,11 @@ void ProcessDirectoryJob::processFileFinalize(
         recurse = false;
     }
 
+    if (convertPinnedVirtualDirectory(item, path)) {
+        recurse = true;
+        recurseQueryServer = NormalQuery;
+    }
+
     if (item->_type == ItemTypeVirtualDirectory) {
         qCDebug(lcDisco()) << "do not recurse inside a virtual folder" << item->_file;
         recurse = false;
@@ -2659,6 +2664,43 @@ void ProcessDirectoryJob::setupDbPinStateActions(SyncJournalFileRecord &record)
     if (record._type == ItemTypeVirtualFile && *pin == PinState::AlwaysLocal) {
         record._type = ItemTypeVirtualFileDownload;
     }
+}
+
+bool ProcessDirectoryJob::convertPinnedVirtualDirectory(const SyncFileItemPtr &item, const PathTuple &path)
+{
+    if (item->_type != ItemTypeVirtualDirectory
+        || (item->_instruction != CSYNC_INSTRUCTION_NONE && item->_instruction != CSYNC_INSTRUCTION_UPDATE_METADATA)) {
+        return false;
+    }
+
+    const auto &vfs = _discoveryData->_syncOptions._vfs;
+    const auto pinState = vfs->pinState(path._local);
+    if (!pinState || (*pinState != PinState::AlwaysLocal && (*pinState != PinState::Inherited || _pinState != PinState::AlwaysLocal))) {
+        return false;
+    }
+
+    auto record = SyncJournalFileRecord{};
+    if (!_discoveryData->_statedb->getFileRecord(path._original, &record) || !record.isValid()) {
+        qCWarning(lcDisco) << "No valid database record for the pinned folder" << path._original;
+        return false;
+    }
+
+    if (!vfs->disableOnDemandPopulation(path._local)) {
+        return false;
+    }
+
+    // An interrupted sync must list this folder on the server again, or its missing content would go unnoticed
+    record._type = ItemTypeDirectory;
+    if (const auto result = _discoveryData->_statedb->setFileRecord(record); !result) {
+        qCWarning(lcDisco) << "Could not update the database record for the pinned folder" << path._original << result.error();
+    }
+    _discoveryData->_statedb->schedulePathForRemoteDiscovery(path._original);
+
+    qCInfo(lcDisco) << "Download the content of the pinned folder" << item->_file;
+    item->_type = ItemTypeDirectory;
+    item->_instruction = CSYNC_INSTRUCTION_UPDATE_METADATA;
+    item->_direction = SyncFileItem::Down;
+    return true;
 }
 
 bool ProcessDirectoryJob::maybeRenameForWindowsCompatibility(const QString &absoluteFileName,

@@ -379,6 +379,13 @@ Optional<PinState> VfsCfApi::pinStateLocal(const QString &localPath) const
     return info.pinState();
 }
 
+bool VfsCfApi::disableOnDemandPopulation(const QString &folderPath)
+{
+    const auto localPath = QDir::toNativeSeparators(params().filesystemPath + folderPath);
+
+    return static_cast<bool>(cfapi::disableOnDemandPopulation(localPath));
+}
+
 Vfs::AvailabilityResult VfsCfApi::availability(const QString &folderPath, const AvailabilityRecursivity recursiveCheck)
 {
     const auto basePinState = pinState(folderPath);
@@ -569,6 +576,8 @@ int VfsCfApi::finalizeHydrationJob(const QString &requestId)
 int VfsCfApi::finalizeNewPlaceholders(const QList<PlaceholderCreateInfo> &newEntries, const QString &pathString)
 {
     const auto &journal = params().journal;
+    const auto folderPinState = pinState(pathString);
+    const auto isFolderPinned = folderPinState && *folderPinState == PinState::AlwaysLocal;
 
     for (const auto &entryInfo : newEntries) {
         if (entryInfo.creationStatus == VirtualItemCreationStatus::Error || entryInfo.creationStatus == VirtualItemCreationStatus::Unknown) {
@@ -576,6 +585,7 @@ int VfsCfApi::finalizeNewPlaceholders(const QList<PlaceholderCreateInfo> &newEnt
             continue;
         }
 
+        const auto shouldDownload = isFolderPinned || FileSystem::isExcludeFile(entryInfo.fullPath);
         auto folderRecord = SyncJournalFileRecord{};
 
         folderRecord._checksumHeader = entryInfo.parsedProperties.checksumHeader;
@@ -589,7 +599,7 @@ int VfsCfApi::finalizeNewPlaceholders(const QList<PlaceholderCreateInfo> &newEnt
         folderRecord._lastShareStateFetchedTimestamp = QDateTime::currentMSecsSinceEpoch();
         folderRecord._type =
             (entryInfo.parsedProperties.isDirectory ? ItemTypeVirtualDirectory
-                                                    : (FileSystem::isExcludeFile(entryInfo.fullPath) ? ItemTypeVirtualFileDownload : ItemTypeVirtualFile));
+                                                    : (shouldDownload ? ItemTypeVirtualFileDownload : ItemTypeVirtualFile));
         folderRecord._etag = entryInfo.parsedProperties.etag;
         folderRecord._e2eEncryptionStatus = static_cast<SyncJournalFileRecord::EncryptionStatus>(
             entryInfo.parsedProperties.isE2eEncrypted() ? SyncFileItem::EncryptionStatus::EncryptedMigratedV2_0 : SyncFileItem::EncryptionStatus::NotEncrypted);
@@ -637,6 +647,13 @@ int VfsCfApi::finalizeNewPlaceholders(const QList<PlaceholderCreateInfo> &newEnt
     }
 
     qCInfo(lcCfApi) << "update folder on-demand DB record succeeded" << pathString;
+
+    if (isFolderPinned && !newEntries.isEmpty()) {
+        // Windows does not notify the folder watcher about these entries, so request the sync that downloads them
+        qCInfo(lcCfApi) << "request a sync to download the content of the pinned folder" << pathString;
+        journal->schedulePathForRemoteDiscovery(pathString.toUtf8());
+        Q_EMIT needSync();
+    }
 
     return 1;
 }
