@@ -255,6 +255,12 @@ private:
      */
     void setupDbPinStateActions(SyncJournalFileRecord &record);
 
+    /** Turns an existing on-demand folder into a regular one if it is pinned as always local.
+     *
+     * Returns true if the item was changed and its content has to be discovered.
+     */
+    [[nodiscard]] bool convertPinnedVirtualDirectory(const SyncFileItemPtr &item, const PathTuple &path);
+
     bool maybeRenameForWindowsCompatibility(const QString &absoluteFileName,
                                             CSYNC_EXCLUDE_TYPE excludeReason);
 

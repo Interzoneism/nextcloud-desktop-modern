@@ -1112,6 +1112,36 @@ OCC::Result<OCC::Vfs::ConvertToPlaceholderResult, QString> OCC::CfApiWrapper::se
     }
 }
 
+OCC::Result<void, QString> OCC::CfApiWrapper::disableOnDemandPopulation(const QString &path)
+{
+    const auto info = findPlaceholderInfo(path);
+    if (!info) {
+        return {"Can't update non existing placeholder info"};
+    }
+    const auto previousPinState = cfPinStateToPinState(info->PinState);
+
+    const qint64 result = CfUpdatePlaceholder(handleForPath(path).get(),
+                                              nullptr,
+                                              nullptr,
+                                              0,
+                                              nullptr,
+                                              0,
+                                              CF_UPDATE_FLAG_MARK_IN_SYNC | CF_UPDATE_FLAG_DISABLE_ON_DEMAND_POPULATION,
+                                              nullptr,
+                                              nullptr);
+    if (result != S_OK) {
+        qCWarning(lcCfApiWrapper) << "Couldn't disable on-demand population for" << path << ":" << QString::fromWCharArray(_com_error(result).ErrorMessage());
+        return {"Couldn't disable on-demand population"};
+    }
+
+    // Pin state tends to be lost on updates, so restore it every time
+    if (!setPinState(path, previousPinState, NoRecurse)) {
+        qCWarning(lcCfApiWrapper) << "Couldn't restore pin state" << previousPinState << "for" << path;
+    }
+
+    return {};
+}
+
 OCC::Result<void, QString> OCC::CfApiWrapper::createPlaceholderInfo(const QString &path, time_t modtime, qint64 size, const QByteArray &fileId)
 {
     if (modtime <= 0) {

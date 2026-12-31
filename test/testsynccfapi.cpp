@@ -2068,6 +2068,135 @@ private Q_SLOTS:
         QVERIFY(!subFolderNewName.exists());
     }
 
+    void testOnDemandListingDownloadsPinnedFolder_data()
+    {
+        QTest::addColumn<PinState>("pinState");
+        QTest::addColumn<bool>("expectDownload");
+
+        QTest::newRow("always local") << PinState::AlwaysLocal << true;
+        QTest::newRow("unspecified") << PinState::Unspecified << false;
+    }
+
+    void testOnDemandListingDownloadsPinnedFolder()
+    {
+        QFETCH(PinState, pinState);
+        QFETCH(bool, expectDownload);
+
+        FakeFolder fakeFolder{FileInfo{}};
+        const auto vfs = setupVfs(fakeFolder);
+
+        fakeFolder.remoteModifier().mkdir("A");
+        fakeFolder.remoteModifier().insert("A/a1");
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(dbRecord(fakeFolder, "A")._type, ItemTypeVirtualDirectory);
+
+        const auto folderPath = QDir::toNativeSeparators(fakeFolder.localPath() + "A");
+        QVERIFY(cfapi::setPinState(folderPath, pinState, cfapi::NoRecurse));
+
+        // The listing has to come from another process while the event loop of this one is running
+        QSignalSpy needSyncSpy(vfs.data(), &Vfs::needSync);
+        QProcess listing;
+        QSignalSpy listingFinishedSpy(&listing, &QProcess::finished);
+        listing.start("cmd.exe", {"/c", "dir", folderPath});
+        QVERIFY(listingFinishedSpy.wait(30000));
+
+        QTRY_COMPARE(dbRecord(fakeFolder, "A")._type, ItemTypeDirectory);
+        QCOMPARE(dbRecord(fakeFolder, "A/a1")._type, expectDownload ? ItemTypeVirtualFileDownload : ItemTypeVirtualFile);
+        QCOMPARE(needSyncSpy.count(), expectDownload ? 1 : 0);
+
+        fakeFolder.syncEngine().setLocalDiscoveryOptions(LocalDiscoveryStyle::DatabaseAndFilesystem);
+        QVERIFY(fakeFolder.syncOnce());
+
+        if (expectDownload) {
+            CFVERIFY_NONVIRTUAL(fakeFolder, "A/a1");
+        } else {
+            CFVERIFY_VIRTUAL(fakeFolder, "A/a1");
+        }
+    }
+
+    void testSyncPopulatesPinnedFolder_data()
+    {
+        QTest::addColumn<PinState>("pinState");
+        QTest::addColumn<bool>("uploadAfterPin");
+        QTest::addColumn<bool>("expectDownload");
+
+        QTest::newRow("always local, new file on the server") << PinState::AlwaysLocal << true << true;
+        QTest::newRow("always local, unchanged server") << PinState::AlwaysLocal << false << true;
+        QTest::newRow("unspecified, new file on the server") << PinState::Unspecified << true << false;
+        QTest::newRow("online only, new file on the server") << PinState::OnlineOnly << true << false;
+    }
+
+    void testSyncPopulatesPinnedFolder()
+    {
+        QFETCH(PinState, pinState);
+        QFETCH(bool, uploadAfterPin);
+        QFETCH(bool, expectDownload);
+
+        FakeFolder fakeFolder{FileInfo{}};
+        const auto vfs = setupVfs(fakeFolder);
+
+        fakeFolder.remoteModifier().mkdir("A");
+        fakeFolder.remoteModifier().insert("A/a1");
+        fakeFolder.remoteModifier().mkdir("A/sub");
+        fakeFolder.remoteModifier().insert("A/sub/s1");
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(dbRecord(fakeFolder, "A")._type, ItemTypeVirtualDirectory);
+
+        const auto folderPath = QDir::toNativeSeparators(fakeFolder.localPath() + "A");
+        QVERIFY(cfapi::setPinState(folderPath, pinState, cfapi::NoRecurse));
+
+        if (uploadAfterPin) {
+            fakeFolder.remoteModifier().insert("A/a2");
+            fakeFolder.syncEngine().setLocalDiscoveryOptions(LocalDiscoveryStyle::DatabaseAndFilesystem);
+        }
+        QVERIFY(fakeFolder.syncOnce());
+
+        QCOMPARE(*vfs->pinState("A"), pinState);
+        const auto isPartial = static_cast<bool>(placeholderState(folderPath) & CF_PLACEHOLDER_STATE_PARTIALLY_ON_DISK);
+        QCOMPARE(isPartial, !expectDownload);
+
+        if (!expectDownload) {
+            QCOMPARE(dbRecord(fakeFolder, "A")._type, ItemTypeVirtualDirectory);
+            QVERIFY(!dbRecord(fakeFolder, "A/a1").isValid());
+            return;
+        }
+
+        QCOMPARE(dbRecord(fakeFolder, "A")._type, ItemTypeDirectory);
+        CFVERIFY_NONVIRTUAL(fakeFolder, "A/a1");
+        CFVERIFY_NONVIRTUAL(fakeFolder, "A/sub/s1");
+        if (uploadAfterPin) {
+            CFVERIFY_NONVIRTUAL(fakeFolder, "A/a2");
+        }
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+
+        // nothing may be deleted on either side afterwards
+        QVERIFY(fakeFolder.syncOnce());
+        QCOMPARE(fakeFolder.currentLocalState(), fakeFolder.currentRemoteState());
+        QVERIFY(fakeFolder.currentRemoteState().find("A/a1"));
+    }
+
+    void testPinnedFolderKeepsRetryingAfterFailedDownload()
+    {
+        FakeFolder fakeFolder{FileInfo{}};
+        setupVfs(fakeFolder);
+
+        fakeFolder.remoteModifier().mkdir("A");
+        fakeFolder.remoteModifier().insert("A/a1");
+        QVERIFY(fakeFolder.syncOnce());
+
+        QVERIFY(cfapi::setPinState(QDir::toNativeSeparators(fakeFolder.localPath() + "A"), PinState::AlwaysLocal, cfapi::NoRecurse));
+
+        fakeFolder.serverErrorPaths().append("A/a1", 500);
+        QVERIFY(!fakeFolder.syncOnce());
+        QVERIFY(fakeFolder.currentRemoteState().find("A/a1"));
+
+        fakeFolder.serverErrorPaths().clear();
+        QVERIFY(fakeFolder.syncJournal().wipeErrorBlacklist() != -1);
+        fakeFolder.syncEngine().setLocalDiscoveryOptions(LocalDiscoveryStyle::DatabaseAndFilesystem);
+        QVERIFY(fakeFolder.syncOnce());
+        CFVERIFY_NONVIRTUAL(fakeFolder, "A/a1");
+    }
+
     void testServer_caseClash_createConflict()
     {
         FakeFolder fakeFolder{ FileInfo{} };
